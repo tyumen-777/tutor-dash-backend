@@ -31,6 +31,11 @@ export const organizationSettingsResponseSchema = z
           'Paid lessons left at which the student gets a Telegram notification; null = off.',
         examples: [1],
       }),
+    notifyLessonCompleted: z.boolean().meta({
+      description:
+        'Send the student a Telegram message after each held lesson with the lessons left.',
+      examples: [true],
+    }),
   })
   .meta({
     id: 'OrganizationSettingsResponse',

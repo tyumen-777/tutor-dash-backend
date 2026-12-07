@@ -26,6 +26,20 @@ export const listStudentsQuerySchema = z
       description: 'Number of students to skip.',
       example: 0,
     }),
+    sort: z.enum(['name', 'lessonsLeft']).default('name').meta({
+      description:
+        'Sort field: name (last name, then first name) or lessonsLeft (remaining lessons; ties are ordered by name).',
+      example: 'name',
+    }),
+    order: z.enum(['asc', 'desc']).default('asc').meta({
+      description: 'Sort direction.',
+      example: 'asc',
+    }),
+    focusId: z.uuid().optional().meta({
+      description:
+        'Return the page that contains this student: offset is moved to the start of that page and echoed back. Ignored when the student does not match the filters.',
+      example: '01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b',
+    }),
   })
   .strict()
   .meta({

@@ -59,15 +59,22 @@ export class StudentsService {
       where.status = query.status;
     }
 
-    if (query.search) {
-      const contains = { contains: query.search, mode: 'insensitive' as const };
-      where.OR = [
-        { firstName: contains },
-        { lastName: contains },
-        { email: contains },
-        { phone: contains },
-        { telegram: contains },
-      ];
+    // Каждое слово должно найтись хотя бы в одном поле — так находится
+    // и «Смирнова», и «Анна Смирнова»
+    const words = query.search?.split(/\s+/).filter(Boolean) ?? [];
+    if (words.length) {
+      where.AND = words.map((word) => {
+        const contains = { contains: word, mode: 'insensitive' as const };
+        return {
+          OR: [
+            { firstName: contains },
+            { lastName: contains },
+            { email: contains },
+            { phone: contains },
+            { telegram: contains },
+          ],
+        };
+      });
     }
 
     // Преподаватель видит только закреплённых за ним учеников
@@ -77,21 +84,80 @@ export class StudentsService {
       where.teacherId = query.teacherId;
     }
 
-    const [students, total] = await this.prisma.$transaction([
-      this.prisma.student.findMany({
-        where,
-        orderBy: [
-          { lastName: { sort: 'asc', nulls: 'last' } },
-          { firstName: 'asc' },
-          { id: 'asc' },
-        ],
-        take: query.limit,
-        skip: query.offset,
-        include: studentInclude,
-      }),
-      this.prisma.student.count({ where }),
-    ]);
+    // При сортировке по остатку равные остатки идут по ФИО от А до Я
+    const orderBy = this.nameOrder(query.sort === 'name' ? query.order : 'asc');
 
+    if (query.sort === 'name' && !query.focusId) {
+      const [students, total] = await this.prisma.$transaction([
+        this.prisma.student.findMany({
+          where,
+          orderBy,
+          take: query.limit,
+          skip: query.offset,
+          include: studentInclude,
+        }),
+        this.prisma.student.count({ where }),
+      ]);
+
+      return this.toStudentList(students, total, query.limit, query.offset);
+    }
+
+    // Остаток считается из абонементов, а позицию нужного ученика нужно
+    // знать до выборки страницы, поэтому упорядочиваем id всех подходящих
+    // учеников в памяти (их сотни, не миллионы) и берём нужный срез
+    const rows = await this.prisma.student.findMany({
+      where,
+      orderBy,
+      select: { id: true },
+    });
+    let ids = rows.map((row) => row.id);
+
+    if (query.sort === 'lessonsLeft') {
+      const balances = await this.getLessonsLeft(ids);
+      const direction = query.order === 'desc' ? -1 : 1;
+      const position = new Map(ids.map((id, index) => [id, index]));
+      ids = [...ids].sort(
+        (a, b) =>
+          direction * ((balances.get(a) ?? 0) - (balances.get(b) ?? 0)) ||
+          position.get(a)! - position.get(b)!,
+      );
+    }
+
+    let offset = query.offset;
+    const focusIndex = query.focusId ? ids.indexOf(query.focusId) : -1;
+    if (focusIndex !== -1) {
+      offset = Math.floor(focusIndex / query.limit) * query.limit;
+    }
+
+    const pageIds = ids.slice(offset, offset + query.limit);
+    const students = await this.prisma.student.findMany({
+      where: { id: { in: pageIds } },
+      include: studentInclude,
+    });
+    const byId = new Map(students.map((student) => [student.id, student]));
+    const page = pageIds
+      .map((id) => byId.get(id))
+      .filter((student) => student !== undefined);
+
+    return this.toStudentList(page, ids.length, query.limit, offset);
+  }
+
+  private nameOrder(
+    order: 'asc' | 'desc',
+  ): Prisma.StudentOrderByWithRelationInput[] {
+    return [
+      { lastName: { sort: order, nulls: 'last' } },
+      { firstName: order },
+      { id: order },
+    ];
+  }
+
+  private async toStudentList(
+    students: StudentWithTeacher[],
+    total: number,
+    limit: number,
+    offset: number,
+  ): Promise<StudentListResponseDto> {
     const lessonsLeft = await this.getLessonsLeft(
       students.map((student) => student.id),
     );
@@ -101,8 +167,8 @@ export class StudentsService {
         this.toStudentResponse(student, lessonsLeft.get(student.id) ?? 0),
       ),
       total,
-      limit: query.limit,
-      offset: query.offset,
+      limit,
+      offset,
     };
   }
 
