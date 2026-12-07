@@ -92,6 +92,7 @@ npm install
 | `npm run format` | Prettier |
 | `npm test` | Unit-тесты (`*.spec.ts`) |
 | `npm run test:e2e` | E2E-тесты (`test/*.e2e-spec.ts`), нужна живая БД |
+| `npm run test:int` | Интеграционные тесты денег и занятий (`test/integration/*.int-spec.ts`) на настоящем Postgres. База — `TEST_DATABASE_URL` или `tutor_dash_test` рядом с `DATABASE_URL`; имя должно оканчиваться на `_test`/`_ci`, тесты очищают её целиком. Один раз: `docker exec postgres psql -U <user> -d postgres -c "CREATE DATABASE tutor_dash_test"` |
 | `npm run test:cov` | Покрытие |
 
 Новая миграция после изменения `prisma/schema.prisma`:

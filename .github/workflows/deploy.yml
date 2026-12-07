@@ -73,6 +73,13 @@ jobs:
       - name: Schema matches migrations
         run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code --config prisma7.config.ts
 
+      # Деньги и занятия на настоящем Postgres: списания, оплаты, выплаты,
+      # закрытые месяцы, дашборд и гонки между ними. База CI одноразовая
+      - name: Integration tests
+        run: npm run test:int
+        env:
+          TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+
   build-and-deploy:
     needs: check
     if: github.event_name != 'pull_request'
