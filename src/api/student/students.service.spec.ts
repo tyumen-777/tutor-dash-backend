@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LessonStatus, StudentStatus } from '../../generated/prisma/enums.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { PaymentsService } from '../payment/payments.service.js';
 import { StudentsService } from './students.service.js';
@@ -148,5 +149,71 @@ describe('PaymentsService with an archived student', () => {
       }),
     ).rejects.toThrow(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('StudentsService.deleteStudent', () => {
+  function setupDelete(
+    counts: Partial<
+      Record<'lessons' | 'subscriptions' | 'usages' | 'payments', number>
+    >,
+    deleteError?: unknown,
+  ) {
+    const prisma = {
+      student: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'st-1',
+          _count: {
+            lessons: 0,
+            subscriptions: 0,
+            usages: 0,
+            payments: 0,
+            ...counts,
+          },
+        }),
+        delete: deleteError
+          ? vi.fn().mockRejectedValue(deleteError)
+          : vi.fn().mockResolvedValue({ id: 'st-1' }),
+      },
+    };
+    const service = new StudentsService(prisma as unknown as PrismaService);
+
+    return { service, prisma };
+  }
+
+  it('deletes a student without any records', async () => {
+    const { service, prisma } = setupDelete({});
+
+    await service.deleteStudent(session, 'st-1');
+
+    expect(prisma.student.delete).toHaveBeenCalledWith({
+      where: { id: 'st-1' },
+    });
+  });
+
+  it.each(['lessons', 'subscriptions', 'usages', 'payments'] as const)(
+    'refuses when the student has %s',
+    async (relation) => {
+      const { service, prisma } = setupDelete({ [relation]: 1 });
+
+      await expect(service.deleteStudent(session, 'st-1')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.student.delete).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses when a record appeared right before the delete', async () => {
+    const { service } = setupDelete(
+      {},
+      new Prisma.PrismaClientKnownRequestError('FK violation', {
+        code: 'P2003',
+        clientVersion: 'test',
+      }),
+    );
+
+    await expect(service.deleteStudent(session, 'st-1')).rejects.toThrow(
+      ConflictException,
+    );
   });
 });
