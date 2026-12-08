@@ -16,6 +16,10 @@ import {
   type OrganizationSettingsResponseDto,
 } from './dto/organization-settings-response.dto.js';
 import {
+  staffMemberListResponseSchema,
+  type StaffMemberResponseDto,
+} from './dto/staff.dto.js';
+import {
   updateOrganizationSchema,
   type UpdateOrganizationDto,
 } from './dto/update-organization.dto.js';
@@ -63,5 +67,23 @@ export class OrganizationController {
     @Body({ schema: updateOrganizationSchema }) body: UpdateOrganizationDto,
   ): Promise<OrganizationSettingsResponseDto> {
     return this.organizationService.updateOrganization(session, body);
+  }
+
+  @RequireActiveOrg()
+  @OrgRoles(['owner', 'admin'])
+  @Get('members')
+  @ApiOperation({
+    summary: 'Сотрудники школы',
+    description:
+      'Возвращает участников активной организации с ролями и привязанной карточкой преподавателя.',
+  })
+  @ApiOkResponse({
+    description: 'Сотрудники школы.',
+    standardSchema: staffMemberListResponseSchema,
+  })
+  listMembers(
+    @Session() session: UserSession,
+  ): Promise<StaffMemberResponseDto[]> {
+    return this.organizationService.listMembers(session);
   }
 }

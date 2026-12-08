@@ -20,6 +20,7 @@ import { TEACHER_ROLE } from '../teacher/teacher-access.js';
 import type { AcceptInvitationDto } from './dto/accept-invitation.dto.js';
 import type { CreateInvitationDto } from './dto/create-invitation.dto.js';
 import type { InvitationResponseDto } from './dto/invitation-response.dto.js';
+import type { StaffInvitationResponseDto } from './dto/staff.dto.js';
 
 const INVITATION_INCLUDE = {
   organization: true,
@@ -74,11 +75,14 @@ export class OrganizationInvitationsService {
       );
     }
 
+    const now = new Date();
+    // Просроченная ссылка уже не работает и не мешает пригласить заново
     const existingInvitation = await this.prisma.invitation.findFirst({
       where: {
         organizationId,
         email: dto.email,
         status: 'pending',
+        expiresAt: { gt: now },
       },
     });
 
@@ -86,20 +90,96 @@ export class OrganizationInvitationsService {
       throw new ConflictException('Pending invitation already exists');
     }
 
-    const invitation = await this.prisma.invitation.create({
-      data: {
-        id: randomUUID(),
-        organizationId,
-        email: dto.email,
-        role: dto.role,
-        status: 'pending',
-        expiresAt: this.getDefaultExpirationDate(),
-        inviterId: session.user.id,
-      },
-      include: INVITATION_INCLUDE,
+    const invitation = await this.prisma.$transaction(async (tx) => {
+      // Просроченные приглашения сотрудника заменяются новым и пропадают
+      // из списка ожидающих
+      await tx.invitation.updateMany({
+        where: {
+          organizationId,
+          email: dto.email,
+          status: 'pending',
+          teacherId: null,
+          expiresAt: { lte: now },
+        },
+        data: { status: 'canceled' },
+      });
+
+      return tx.invitation.create({
+        data: {
+          id: randomUUID(),
+          organizationId,
+          email: dto.email,
+          role: dto.role,
+          status: 'pending',
+          expiresAt: this.getDefaultExpirationDate(),
+          inviterId: session.user.id,
+        },
+        include: INVITATION_INCLUDE,
+      });
     });
 
     return this.toInvitationResponse(invitation);
+  }
+
+  async listInvitations(session: {
+    session: { activeOrganizationId?: string | null };
+  }): Promise<StaffInvitationResponseDto[]> {
+    const organizationId = this.getOrganizationId(session);
+    const now = new Date();
+    const invitations = await this.prisma.invitation.findMany({
+      // Приглашениями в кабинет преподавателя управляет его карточка
+      where: { organizationId, status: 'pending', teacherId: null },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        expiresAt: true,
+        inviter: { select: { id: true, name: true } },
+      },
+    });
+
+    return invitations.map((invitation) => ({
+      id: invitation.id,
+      email: invitation.email,
+      role: invitation.role,
+      createdAt: invitation.createdAt.toISOString(),
+      expiresAt: invitation.expiresAt.toISOString(),
+      expired: invitation.expiresAt <= now,
+      inviter: invitation.inviter,
+    }));
+  }
+
+  async revokeInvitation(
+    session: { session: { activeOrganizationId?: string | null } },
+    id: string,
+  ): Promise<void> {
+    const organizationId = this.getOrganizationId(session);
+    const invitation = await this.prisma.invitation.findFirst({
+      where: { id, organizationId },
+      select: { status: true, teacherId: true },
+    });
+
+    if (!invitation) {
+      throw new NotFoundException('Invitation not found');
+    }
+
+    if (invitation.teacherId) {
+      throw new BadRequestException(
+        'Teacher invitations are revoked from the teacher profile: DELETE /teachers/{id}/access',
+      );
+    }
+
+    // Условие по статусу: принятое тем временем приглашение не трогаем
+    const { count } = await this.prisma.invitation.updateMany({
+      where: { id, organizationId, status: 'pending' },
+      data: { status: 'canceled' },
+    });
+
+    if (count === 0) {
+      throw new ConflictException('Invitation is not pending');
+    }
   }
 
   async getInvitation(id: string) {
@@ -357,6 +437,18 @@ export class OrganizationInvitationsService {
         : null,
       accountExists,
     };
+  }
+
+  private getOrganizationId(session: {
+    session: { activeOrganizationId?: string | null };
+  }): string {
+    const organizationId = session.session.activeOrganizationId;
+
+    if (!organizationId) {
+      throw new BadRequestException('Active organization is required');
+    }
+
+    return organizationId;
   }
 
   private getDefaultExpirationDate(): Date {

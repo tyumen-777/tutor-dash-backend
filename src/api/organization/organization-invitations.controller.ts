@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -10,7 +11,9 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
@@ -41,6 +44,10 @@ import {
   organizationMemberResponseSchema,
   type OrganizationMemberResponseDto,
 } from './dto/organization-member-response.dto.js';
+import {
+  staffInvitationListResponseSchema,
+  type StaffInvitationResponseDto,
+} from './dto/staff.dto.js';
 import { OrganizationInvitationsService } from './organization-invitations.service.js';
 
 @Controller('organization/invitations')
@@ -66,6 +73,42 @@ export class OrganizationInvitationsController {
     @Body({ schema: createInvitationSchema }) body: CreateInvitationDto,
   ): Promise<InvitationResponseDto> {
     return this.invitationsService.createInvitation(session, body);
+  }
+
+  @RequireActiveOrg()
+  @OrgRoles(['owner', 'admin'])
+  @Get()
+  @ApiOperation({
+    summary: 'Ожидающие приглашения сотрудников',
+    description:
+      'Возвращает непринятые приглашения в активную организацию, включая просроченные. Приглашения в кабинет преподавателя сюда не входят.',
+  })
+  @ApiOkResponse({
+    description: 'Ожидающие приглашения.',
+    standardSchema: staffInvitationListResponseSchema,
+  })
+  listInvitations(
+    @Session() session: UserSession,
+  ): Promise<StaffInvitationResponseDto[]> {
+    return this.invitationsService.listInvitations(session);
+  }
+
+  @RequireActiveOrg()
+  @OrgRoles(['owner', 'admin'])
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Отзыв приглашения',
+    description:
+      'Отменяет ожидающее приглашение сотрудника: ссылка перестаёт работать.',
+  })
+  @ApiNoContentResponse({ description: 'Приглашение отозвано.' })
+  @ApiConflictResponse({ description: 'Приглашение уже принято или отменено.' })
+  revokeInvitation(
+    @Session() session: UserSession,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.invitationsService.revokeInvitation(session, id);
   }
 
   @AllowAnonymous()
