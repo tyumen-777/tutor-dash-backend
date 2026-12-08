@@ -11,6 +11,7 @@ import { OrganizationModule } from './organization/organization.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { PayoutModule } from './payout/payout.module.js';
 import { PeriodLockModule } from './period-lock/period-lock.module.js';
+import { ProfileModule } from './profile/profile.module.js';
 import { StudentModule } from './student/student.module.js';
 import { StudyLevelModule } from './study-level/study-level.module.js';
 import { TeacherModule } from './teacher/teacher.module.js';
@@ -32,6 +33,7 @@ import { TelegramModule } from './telegram/telegram.module.js';
     LessonModule,
     DashboardModule,
     MeModule,
+    ProfileModule,
     TelegramModule,
     HealthModule,
   ],
