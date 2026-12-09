@@ -37,6 +37,8 @@ model user {
   deletedLessons  Lesson[]
   financeLogs     FinanceLog[]
   periodLocks     PeriodLock[]
+  passwordResets  PasswordResetToken[]
+  emailMessages   EmailMessage[]
 }
 
 model session {
@@ -748,6 +750,7 @@ model Notification {
 
 enum EmailType {
   INVITATION
+  PASSWORD_RESET
 }
 
 enum EmailStatus {
@@ -761,8 +764,13 @@ enum EmailStatus {
 // при отправке из актуальных данных (например, приглашения)
 model EmailMessage {
   id                String      @id @default(uuid(7)) @db.Uuid
-  organizationId    String
+  // null — письмо не относится к школе (сброс пароля)
+  organizationId    String?
   invitationId      String?
+  userId            String?
+  // Одноразовый секрет для ссылки (токен сброса пароля). Хранится, только
+  // пока письмо не отправлено или не отменено, затем стирается
+  secret            String?
   type              EmailType
   to                String
   status            EmailStatus @default(PENDING)
@@ -774,10 +782,28 @@ model EmailMessage {
   lastError         String?
   createdAt         DateTime    @default(now()) @db.Timestamptz
 
-  organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  invitation   invitation?  @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+  organization organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitation   invitation?   @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+  user         user?         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status, sendAt])
   @@index([invitationId, createdAt])
+  @@index([userId])
   @@map("email_messages")
+}
+
+// Ссылки сброса пароля. В базе только SHA-256 токена: утечка таблицы
+// не даёт сменить пароль
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz
+  usedAt    DateTime? @db.Timestamptz
+  createdAt DateTime  @default(now()) @db.Timestamptz
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
 }
