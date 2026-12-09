@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { emailDeliverySchema } from '../../email/dto/email-delivery.dto.js';
+
 export const staffMemberResponseSchema = z
   .object({
     id: z.string().meta({ description: 'Member ID.' }),
@@ -69,6 +71,7 @@ export const staffInvitationResponseSchema = z
         name: z.string(),
       })
       .meta({ description: 'Who created the invitation.' }),
+    delivery: emailDeliverySchema,
   })
   .meta({
     id: 'StaffInvitationResponse',

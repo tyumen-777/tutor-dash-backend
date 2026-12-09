@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminModule } from './admin/admin.module.js';
 import { BackendAuthModule } from './auth/backend-auth.module.js';
+import { EmailModule } from './email/email.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { ExpenseModule } from './expense/expense.module.js';
 import { FinanceLogModule } from './finance-log/finance-log.module.js';
@@ -35,6 +36,7 @@ import { TelegramModule } from './telegram/telegram.module.js';
     MeModule,
     ProfileModule,
     TelegramModule,
+    EmailModule,
     HealthModule,
   ],
 })

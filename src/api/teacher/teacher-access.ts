@@ -1,4 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client.js';
+import { cancelInvitationEmails } from '../email/email-outbox.js';
 
 export const TEACHER_ROLE = 'teacher';
 
@@ -21,6 +22,7 @@ export async function revokeTeacherAccess(
   organizationId: string,
   teacher: { id: string; memberId: string | null },
 ): Promise<void> {
+  await cancelInvitationEmails(tx, { organizationId, teacherId: teacher.id });
   await tx.invitation.updateMany({
     where: { organizationId, teacherId: teacher.id, status: 'pending' },
     data: { status: 'canceled' },

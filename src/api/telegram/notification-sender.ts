@@ -7,6 +7,7 @@ import {
 
 import { NotificationStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { retryDelayMs } from '../shared/retry.js';
 import { TelegramApi, TelegramApiError } from './telegram-api.js';
 
 const TICK_MS = 5_000;
@@ -21,13 +22,6 @@ type PendingNotification = {
   text: string;
   attempts: number;
 };
-
-/**
- * Повтор с растущей паузой: 1, 2, 4, 8 минут.
- */
-export function retryDelayMs(attempts: number): number {
-  return 60_000 * 2 ** Math.max(0, attempts - 1);
-}
 
 /**
  * Фоновая отправка очереди Notification. Несколько инстансов API не

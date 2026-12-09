@@ -5,7 +5,7 @@ import {
   crossedLowBalance,
   pluralizeLessons,
 } from './low-balance.js';
-import { retryDelayMs } from './notification-sender.js';
+import { retryDelayMs } from '../shared/retry.js';
 import { buildChatUnlinkedText } from './student-telegram.service.js';
 
 describe('crossedLowBalance', () => {

@@ -14,6 +14,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import {
   OrgRoles,
@@ -79,6 +80,30 @@ export class TeacherAccessController {
     @Body({ schema: inviteTeacherSchema }) body: InviteTeacherDto,
   ): Promise<TeacherAccessResponseDto> {
     return this.accessService.invite(session, id, body);
+  }
+
+  @RequireActiveOrg()
+  @OrgRoles(['owner', 'admin'])
+  @Post('resend')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Повторная отправка письма с приглашением учителю',
+    description:
+      'Ставит письмо с действующим приглашением в очередь ещё раз. Не чаще раза в минуту и 5 раз в сутки.',
+  })
+  @ApiOkResponse({
+    description: 'Состояние доступа после постановки письма в очередь.',
+    standardSchema: teacherAccessResponseSchema,
+  })
+  @ApiConflictResponse({ description: 'Нет действующего приглашения.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Письмо уже отправлялось недавно.',
+  })
+  resend(
+    @Session() session: UserSession,
+    @Param('id', { schema: z.uuid() }) id: string,
+  ): Promise<TeacherAccessResponseDto> {
+    return this.accessService.resend(session, id);
   }
 
   @RequireActiveOrg()

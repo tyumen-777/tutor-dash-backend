@@ -7,6 +7,13 @@ import {
 import { randomUUID } from 'node:crypto';
 
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import {
+  cancelInvitationEmails,
+  enqueueInvitationEmail,
+  LATEST_EMAIL_SELECT,
+  resendInvitationEmail,
+  toEmailDelivery,
+} from '../email/email-outbox.js';
 import { revokeTeacherAccess, TEACHER_ROLE } from './teacher-access.js';
 import type {
   InviteTeacherDto,
@@ -73,6 +80,7 @@ export class TeacherAccessService {
       }
 
       await this.prisma.$transaction(async (tx) => {
+        await cancelInvitationEmails(tx, { organizationId, teacherId });
         await tx.invitation.updateMany({
           where: { organizationId, teacherId, status: 'pending' },
           data: { status: 'canceled' },
@@ -110,12 +118,13 @@ export class TeacherAccessService {
 
     await this.prisma.$transaction(async (tx) => {
       // Повторное приглашение заменяет прежнее: старая ссылка перестаёт работать
+      await cancelInvitationEmails(tx, { organizationId, teacherId });
       await tx.invitation.updateMany({
         where: { organizationId, teacherId, status: 'pending' },
         data: { status: 'canceled' },
       });
 
-      await tx.invitation.create({
+      const invitation = await tx.invitation.create({
         data: {
           id: randomUUID(),
           organizationId,
@@ -127,6 +136,37 @@ export class TeacherAccessService {
           teacherId,
         },
       });
+
+      await enqueueInvitationEmail(tx, invitation);
+    });
+
+    return this.buildAccess(organizationId, teacherId);
+  }
+
+  async resend(
+    session: InviterSession,
+    teacherId: string,
+  ): Promise<TeacherAccessResponseDto> {
+    const organizationId = this.getOrganizationId(session);
+    await this.findTeacher(organizationId, teacherId);
+
+    await this.prisma.$transaction(async (tx) => {
+      const invitation = await tx.invitation.findFirst({
+        where: {
+          organizationId,
+          teacherId,
+          status: 'pending',
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, organizationId: true, email: true },
+      });
+
+      if (!invitation) {
+        throw new ConflictException('No pending invitation');
+      }
+
+      await resendInvitationEmail(tx, invitation);
     });
 
     return this.buildAccess(organizationId, teacherId);
@@ -160,7 +200,12 @@ export class TeacherAccessService {
           where: { status: 'pending', expiresAt: { gt: new Date() } },
           orderBy: { createdAt: 'desc' },
           take: 1,
-          select: { id: true, email: true, expiresAt: true },
+          select: {
+            id: true,
+            email: true,
+            expiresAt: true,
+            emails: LATEST_EMAIL_SELECT,
+          },
         },
       },
     });
@@ -178,6 +223,7 @@ export class TeacherAccessService {
           id: invitation.id,
           email: invitation.email,
           expiresAt: invitation.expiresAt.toISOString(),
+          delivery: toEmailDelivery(invitation.emails),
         },
         user: null,
       };

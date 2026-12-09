@@ -65,11 +65,33 @@ const envSchema = z
 
     // Передаётся прокси в заголовке X-Proxy-Secret
     TELEGRAM_API_PROXY_SECRET: z.string().min(16).optional(),
+
+    // Yandex Cloud Postbox: статический ключ сервисного аккаунта с ролью
+    // postbox.sender. Без ключа отправка писем выключена, письма ждут в очереди.
+    POSTBOX_ACCESS_KEY_ID: z.string().min(1).optional(),
+
+    POSTBOX_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+
+    POSTBOX_ENDPOINT: z
+      .string()
+      .url()
+      .default('https://postbox.cloud.yandex.net'),
+
+    // Адрес отправителя на домене, подтверждённом в Postbox
+    EMAIL_FROM: z.string().min(3).default('EduDash <no-reply@edudash.org>'),
   })
   .refine((env) => !env.TELEGRAM_WEBHOOK_URL || env.TELEGRAM_WEBHOOK_SECRET, {
     path: ['TELEGRAM_WEBHOOK_SECRET'],
     message: 'Required when TELEGRAM_WEBHOOK_URL is set',
-  });
+  })
+  .refine(
+    (env) => !env.POSTBOX_ACCESS_KEY_ID === !env.POSTBOX_SECRET_ACCESS_KEY,
+    {
+      path: ['POSTBOX_SECRET_ACCESS_KEY'],
+      message:
+        'POSTBOX_ACCESS_KEY_ID and POSTBOX_SECRET_ACCESS_KEY go together',
+    },
+  );
 
 export type Env = z.infer<typeof envSchema>;
 

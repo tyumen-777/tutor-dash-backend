@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { emailDeliverySchema } from '../../email/dto/email-delivery.dto.js';
+
 const inviteTeacherBodySchema = z
   .object({
     email: z
@@ -50,6 +52,7 @@ export const teacherAccessResponseSchema = z
           description: 'Invitation expiration date.',
           example: '2026-11-20T12:00:00.000Z',
         }),
+        delivery: emailDeliverySchema,
       })
       .nullable()
       .meta({ description: 'Pending invitation, if any.' }),

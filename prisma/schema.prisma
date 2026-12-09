@@ -125,6 +125,7 @@ model organization {
   telegramLinkTokens TelegramLinkToken[]
   telegramLinks      TelegramLink[]
   notifications      Notification[]
+  emailMessages      EmailMessage[]
 }
 
 model member {
@@ -155,9 +156,10 @@ model invitation {
   teacherId      String?  @db.Uuid
   createdAt      DateTime @default(now())
 
-  organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  inviter      user         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
-  teacher      Teacher?     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  organization organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inviter      user           @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+  teacher      Teacher?       @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  emails       EmailMessage[]
 
   @@index([organizationId])
   @@index([email])
@@ -742,4 +744,40 @@ model Notification {
   @@index([status, sendAt])
   @@index([studentId, type, createdAt])
   @@map("notifications")
+}
+
+enum EmailType {
+  INVITATION
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+  CANCELED
+}
+
+// Очередь исходящих писем (outbox). Текст не хранится: шаблон собирается
+// при отправке из актуальных данных (например, приглашения)
+model EmailMessage {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  organizationId    String
+  invitationId      String?
+  type              EmailType
+  to                String
+  status            EmailStatus @default(PENDING)
+  attempts          Int         @default(0)
+  sendAt            DateTime    @default(now()) @db.Timestamptz
+  sentAt            DateTime?   @db.Timestamptz
+  // MessageId из ответа Postbox
+  providerMessageId String?
+  lastError         String?
+  createdAt         DateTime    @default(now()) @db.Timestamptz
+
+  organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitation   invitation?  @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+
+  @@index([status, sendAt])
+  @@index([invitationId, createdAt])
+  @@map("email_messages")
 }

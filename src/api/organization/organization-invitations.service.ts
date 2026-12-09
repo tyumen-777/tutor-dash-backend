@@ -16,6 +16,13 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { auth } from '../auth/auth.js';
 import { toAuthHeaders } from '../auth/auth-headers.js';
+import {
+  cancelInvitationEmails,
+  enqueueInvitationEmail,
+  LATEST_EMAIL_SELECT,
+  resendInvitationEmail,
+  toEmailDelivery,
+} from '../email/email-outbox.js';
 import { TEACHER_ROLE } from '../teacher/teacher-access.js';
 import type { AcceptInvitationDto } from './dto/accept-invitation.dto.js';
 import type { CreateInvitationDto } from './dto/create-invitation.dto.js';
@@ -104,7 +111,7 @@ export class OrganizationInvitationsService {
         data: { status: 'canceled' },
       });
 
-      return tx.invitation.create({
+      const created = await tx.invitation.create({
         data: {
           id: randomUUID(),
           organizationId,
@@ -116,6 +123,10 @@ export class OrganizationInvitationsService {
         },
         include: INVITATION_INCLUDE,
       });
+
+      await enqueueInvitationEmail(tx, created);
+
+      return created;
     });
 
     return this.toInvitationResponse(invitation);
@@ -137,6 +148,7 @@ export class OrganizationInvitationsService {
         createdAt: true,
         expiresAt: true,
         inviter: { select: { id: true, name: true } },
+        emails: LATEST_EMAIL_SELECT,
       },
     });
 
@@ -148,6 +160,7 @@ export class OrganizationInvitationsService {
       expiresAt: invitation.expiresAt.toISOString(),
       expired: invitation.expiresAt <= now,
       inviter: invitation.inviter,
+      delivery: toEmailDelivery(invitation.emails),
     }));
   }
 
@@ -171,15 +184,53 @@ export class OrganizationInvitationsService {
       );
     }
 
-    // Условие по статусу: принятое тем временем приглашение не трогаем
-    const { count } = await this.prisma.invitation.updateMany({
-      where: { id, organizationId, status: 'pending' },
-      data: { status: 'canceled' },
-    });
+    await this.prisma.$transaction(async (tx) => {
+      // Условие по статусу: принятое тем временем приглашение не трогаем
+      const { count } = await tx.invitation.updateMany({
+        where: { id, organizationId, status: 'pending' },
+        data: { status: 'canceled' },
+      });
 
-    if (count === 0) {
-      throw new ConflictException('Invitation is not pending');
-    }
+      if (count === 0) {
+        throw new ConflictException('Invitation is not pending');
+      }
+
+      await cancelInvitationEmails(tx, { id });
+    });
+  }
+
+  async resendInvitation(
+    session: { session: { activeOrganizationId?: string | null } },
+    id: string,
+  ): Promise<void> {
+    const organizationId = this.getOrganizationId(session);
+
+    await this.prisma.$transaction(async (tx) => {
+      const invitation = await tx.invitation.findFirst({
+        where: { id, organizationId },
+        select: {
+          id: true,
+          organizationId: true,
+          email: true,
+          status: true,
+          expiresAt: true,
+          teacherId: true,
+        },
+      });
+
+      if (!invitation) {
+        throw new NotFoundException('Invitation not found');
+      }
+
+      if (invitation.teacherId) {
+        throw new BadRequestException(
+          'Teacher invitations are resent from the teacher profile: POST /teachers/{id}/access/resend',
+        );
+      }
+
+      this.assertInvitationCanBeAccepted(invitation);
+      await resendInvitationEmail(tx, invitation);
+    });
   }
 
   async getInvitation(id: string) {
@@ -405,9 +456,10 @@ export class OrganizationInvitationsService {
     return invitation;
   }
 
-  private assertInvitationCanBeAccepted(
-    invitation: InvitationWithRelations,
-  ): void {
+  private assertInvitationCanBeAccepted(invitation: {
+    status: string;
+    expiresAt: Date;
+  }): void {
     if (invitation.status !== 'pending') {
       throw new ConflictException('Invitation is not pending');
     }

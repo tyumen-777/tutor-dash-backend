@@ -42,4 +42,26 @@ describe('validateEnv', () => {
 
     expect(env.TELEGRAM_API_URL).toBe('https://tg-proxy.example.com');
   });
+
+  it('requires both Postbox keys and defaults the sender', () => {
+    const base = {
+      DATABASE_URL: 'postgresql://root:secret@localhost:5432/tutor_dash_db',
+      BETTER_AUTH_SECRET: 'development-better-auth-secret-change-me',
+      BETTER_AUTH_URL: 'http://localhost:4000',
+      FRONTEND_ORIGIN: 'http://localhost:3000',
+    };
+
+    expect(() =>
+      validateEnv({ ...base, POSTBOX_ACCESS_KEY_ID: 'key-id' }),
+    ).toThrow(/POSTBOX_SECRET_ACCESS_KEY/);
+
+    const env = validateEnv({
+      ...base,
+      POSTBOX_ACCESS_KEY_ID: 'key-id',
+      POSTBOX_SECRET_ACCESS_KEY: 'secret',
+    });
+
+    expect(env.POSTBOX_ENDPOINT).toBe('https://postbox.cloud.yandex.net');
+    expect(env.EMAIL_FROM).toBe('EduDash <no-reply@edudash.org>');
+  });
 });

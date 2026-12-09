@@ -7,6 +7,7 @@ import { parseMemberRoles, revokeTeacherAccess } from './teacher-access.js';
 function createTx(member: { role: string } | null) {
   return {
     invitation: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    emailMessage: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     member: {
       findUnique: vi
         .fn()
@@ -38,6 +39,13 @@ describe('revokeTeacherAccess', () => {
       memberId: null,
     });
 
+    expect(tx.emailMessage.updateMany).toHaveBeenCalledWith({
+      where: {
+        status: 'PENDING',
+        invitation: { organizationId: 'org-1', teacherId: 'teacher-1' },
+      },
+      data: { status: 'CANCELED' },
+    });
     expect(tx.invitation.updateMany).toHaveBeenCalledWith({
       where: {
         organizationId: 'org-1',

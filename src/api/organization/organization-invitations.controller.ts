@@ -16,6 +16,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import {
   AllowAnonymous,
@@ -109,6 +110,27 @@ export class OrganizationInvitationsController {
     @Param('id') id: string,
   ): Promise<void> {
     return this.invitationsService.revokeInvitation(session, id);
+  }
+
+  @RequireActiveOrg()
+  @OrgRoles(['owner', 'admin'])
+  @Post(':id/resend')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Повторная отправка письма с приглашением',
+    description:
+      'Ставит письмо с приглашением сотрудника в очередь ещё раз. Не чаще раза в минуту и 5 раз в сутки.',
+  })
+  @ApiNoContentResponse({ description: 'Письмо поставлено в очередь.' })
+  @ApiConflictResponse({ description: 'Приглашение уже принято или отменено.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Письмо уже отправлялось недавно.',
+  })
+  resendInvitation(
+    @Session() session: UserSession,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.invitationsService.resendInvitation(session, id);
   }
 
   @AllowAnonymous()

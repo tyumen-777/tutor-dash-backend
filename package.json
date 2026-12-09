@@ -31,6 +31,7 @@
     "test:int": "vitest run --config ./vitest.config.int.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1187.0",
     "@better-auth/prisma-adapter": "^1.7.5",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.0.0",
