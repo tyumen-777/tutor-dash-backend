@@ -9,6 +9,7 @@ import { HealthModule } from './health/health.module.js';
 import { LessonModule } from './lesson/lesson.module.js';
 import { MeModule } from './me/me.module.js';
 import { OrganizationModule } from './organization/organization.module.js';
+import { PasswordResetModule } from './password-reset/password-reset.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { PayoutModule } from './payout/payout.module.js';
 import { PeriodLockModule } from './period-lock/period-lock.module.js';
@@ -37,6 +38,7 @@ import { TelegramModule } from './telegram/telegram.module.js';
     ProfileModule,
     TelegramModule,
     EmailModule,
+    PasswordResetModule,
     HealthModule,
   ],
 })

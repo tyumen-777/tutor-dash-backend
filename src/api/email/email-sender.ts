@@ -7,15 +7,21 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../config/index.js';
-import { EmailStatus } from '../../generated/prisma/enums.js';
+import { EmailStatus, EmailType } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import {
+  hashResetToken,
+  RESET_TOKEN_TTL_MINUTES,
+} from '../password-reset/reset-token.js';
 import { retryDelayMs } from '../shared/retry.js';
 import {
   EmailSendError,
+  type OutgoingEmail,
   PostboxClient,
   toEmailSendError,
 } from './postbox-client.js';
 import { renderInvitationEmail } from './templates/invitation.js';
+import { renderPasswordResetEmail } from './templates/password-reset.js';
 
 const TICK_MS = 5_000;
 const BATCH_SIZE = 10;
@@ -23,12 +29,18 @@ const MAX_ATTEMPTS = 5;
 
 type PendingEmail = {
   id: string;
+  type: EmailType;
   invitationId: string | null;
+  userId: string | null;
+  secret: string | null;
   to: string;
   attempts: number;
 };
 
-type Tx = Pick<PrismaService, 'emailMessage' | 'invitation'>;
+type Tx = Pick<
+  PrismaService,
+  'emailMessage' | 'invitation' | 'passwordResetToken' | 'user'
+>;
 
 /**
  * Фоновая отправка очереди EmailMessage через Postbox. Несколько инстансов
@@ -77,7 +89,7 @@ export class EmailSender
       await this.prisma.$transaction(
         async (tx) => {
           const batch = await tx.$queryRaw<PendingEmail[]>`
-            SELECT "id", "invitationId", "to", "attempts"
+            SELECT "id", "type", "invitationId", "userId", "secret", "to", "attempts"
             FROM "email_messages"
             WHERE "status" = 'PENDING' AND "sendAt" <= ${new Date()}
             ORDER BY "sendAt"
@@ -98,43 +110,20 @@ export class EmailSender
   }
 
   private async send(tx: Tx, email: PendingEmail): Promise<void> {
-    const invitation = email.invitationId
-      ? await tx.invitation.findUnique({
-          where: { id: email.invitationId },
-          include: {
-            organization: { select: { name: true, timezone: true } },
-            inviter: { select: { name: true } },
-            teacher: { select: { fullName: true } },
-          },
-        })
-      : null;
+    const outgoing = await this.render(tx, email);
 
-    // Приглашение отозвано, принято или истекло — письмо больше не нужно
-    if (
-      !invitation ||
-      invitation.status !== 'pending' ||
-      invitation.expiresAt <= new Date()
-    ) {
+    // Письмо больше не нужно: приглашение отозвано, ссылка сброса заменена
+    // новой или истекла
+    if (!outgoing) {
       await tx.emailMessage.update({
         where: { id: email.id },
-        data: { status: EmailStatus.CANCELED },
+        data: { status: EmailStatus.CANCELED, secret: null },
       });
       return;
     }
 
     try {
-      const messageId = await this.postbox.send(
-        renderInvitationEmail({
-          to: email.to,
-          schoolName: invitation.organization.name,
-          inviterName: invitation.inviter.name,
-          role: invitation.role,
-          teacherName: invitation.teacher?.fullName ?? null,
-          url: `${this.frontendOrigin}/invite/${invitation.id}`,
-          expiresAt: invitation.expiresAt,
-          timezone: invitation.organization.timezone,
-        }),
-      );
+      const messageId = await this.postbox.send(outgoing);
 
       await tx.emailMessage.update({
         where: { id: email.id },
@@ -144,6 +133,8 @@ export class EmailSender
           attempts: { increment: 1 },
           providerMessageId: messageId ?? null,
           lastError: null,
+          // Секрет ссылки больше не нужен
+          secret: null,
         },
       });
     } catch (caught) {
@@ -157,10 +148,80 @@ export class EmailSender
         data: {
           status: failed ? EmailStatus.FAILED : EmailStatus.PENDING,
           attempts,
+          ...(failed ? { secret: null } : {}),
           sendAt: new Date(Date.now() + retryDelayMs(attempts)),
           lastError: error.message.slice(0, 1000),
         },
       });
     }
+  }
+
+  private async render(
+    tx: Tx,
+    email: PendingEmail,
+  ): Promise<OutgoingEmail | null> {
+    const now = new Date();
+
+    if (email.type === EmailType.PASSWORD_RESET) {
+      if (!email.secret || !email.userId) {
+        return null;
+      }
+
+      const token = await tx.passwordResetToken.findUnique({
+        where: { tokenHash: hashResetToken(email.secret) },
+        select: { usedAt: true, expiresAt: true },
+      });
+
+      if (!token || token.usedAt || token.expiresAt <= now) {
+        return null;
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: email.userId },
+        select: { name: true },
+      });
+
+      if (!user) {
+        return null;
+      }
+
+      // Токен во фрагменте (#): браузер не отправляет его на сервер и в логи
+      return renderPasswordResetEmail({
+        to: email.to,
+        name: user.name,
+        url: `${this.frontendOrigin}/reset-password#${email.secret}`,
+        validMinutes: RESET_TOKEN_TTL_MINUTES,
+      });
+    }
+
+    const invitation = email.invitationId
+      ? await tx.invitation.findUnique({
+          where: { id: email.invitationId },
+          include: {
+            organization: { select: { name: true, timezone: true } },
+            inviter: { select: { name: true } },
+            teacher: { select: { fullName: true } },
+          },
+        })
+      : null;
+
+    if (
+      !invitation ||
+      invitation.status !== 'pending' ||
+      invitation.expiresAt <= now
+    ) {
+      return null;
+    }
+
+    return renderInvitationEmail({
+      to: email.to,
+      schoolName: invitation.organization.name,
+      inviterName: invitation.inviter.name,
+      role: invitation.role,
+      teacherName: invitation.teacher?.fullName ?? null,
+      url: `${this.frontendOrigin}/invite/${invitation.id}`,
+      expiresAt: invitation.expiresAt,
+      timezone: invitation.organization.timezone,
+    });
   }
 }

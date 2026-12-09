@@ -12,7 +12,10 @@ import {
 
 const pending = {
   id: 'email-1',
+  type: 'INVITATION',
   invitationId: 'inv-1',
+  userId: null,
+  secret: null,
   to: 'anna@example.com',
   attempts: 0,
 };
@@ -108,7 +111,7 @@ describe('EmailSender', () => {
     expect(send).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({
       where: { id: 'email-1' },
-      data: { status: 'CANCELED' },
+      data: { status: 'CANCELED', secret: null },
     });
   });
 });
