@@ -44,6 +44,10 @@ export function crossedLowBalance(
 }
 
 function formatBalance(lessonsLeft: number): string {
+  if (lessonsLeft < 0) {
+    return `оплаченные занятия закончились, в долг: ${pluralizeLessons(-lessonsLeft)}`;
+  }
+
   return lessonsLeft === 0
     ? 'оплаченные занятия закончились'
     : `осталось ${pluralizeLessons(lessonsLeft)}`;

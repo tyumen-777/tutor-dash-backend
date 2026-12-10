@@ -75,6 +75,18 @@ export const lessonResponseSchema = z
       description:
         'Teacher payout (SALARY expense) that paid for the lesson; null while unpaid.',
     }),
+    debt: z
+      .object({
+        settledAt: z.iso.datetime().nullable().meta({
+          description:
+            'When the debt was settled by a payment (ISO 8601); null while unpaid.',
+        }),
+      })
+      .nullable()
+      .meta({
+        description:
+          'Set when the lesson was held without paid balance (on credit).',
+      }),
     currency: z.string().meta({
       description: 'ISO 4217 currency code of the organization.',
       examples: ['RUB'],

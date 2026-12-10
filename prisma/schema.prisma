@@ -116,6 +116,7 @@ model organization {
   subscriptionPlans  SubscriptionPlan[]
   subscriptions      StudentSubscription[]
   subscriptionUsages SubscriptionUsage[]
+  lessonDebts        LessonDebt[]
   payments           Payment[]
   scheduleRules      ScheduleRule[]
   lessons            Lesson[]
@@ -288,6 +289,7 @@ model Student {
   guardians          StudentGuardian[]
   subscriptions      StudentSubscription[]
   usages             SubscriptionUsage[]
+  lessonDebts        LessonDebt[]
   payments           Payment[]
   scheduleRules      ScheduleRule[]
   lessons            LessonParticipant[]
@@ -434,6 +436,7 @@ model StudentSubscription {
   student      Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
   plan         SubscriptionPlan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
   usages       SubscriptionUsage[]
+  lessonDebts  LessonDebt[]
   payments     Payment[]
 
   @@index([organizationId, status])
@@ -464,6 +467,32 @@ model SubscriptionUsage {
   @@index([subscriptionId, createdAt])
   @@index([organizationId, createdAt])
   @@map("subscription_usages")
+}
+
+// Занятие, проведённое без оплаченного остатка. Списание с абонемента
+// откладывается до следующей оплаты: она гасит долги от старых к новым
+// и списывает занятия датой погашения (выручка — в месяце погашения).
+model LessonDebt {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  organizationId  String
+  studentId       String    @db.Uuid
+  lessonId        String    @db.Uuid
+  // Заполняются при погашении
+  settledAt       DateTime? @db.Timestamptz
+  subscriptionId  String?   @db.Uuid
+  createdByUserId String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz
+
+  organization organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  lesson       Lesson               @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  subscription StudentSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@unique([lessonId, studentId])
+  @@index([studentId, settledAt, createdAt])
+  @@index([organizationId, settledAt])
+  @@index([subscriptionId])
+  @@map("lesson_debts")
 }
 
 model Payment {
@@ -638,6 +667,7 @@ model Lesson {
   rescheduledTo   Lesson?             @relation("LessonReschedule")
   participants    LessonParticipant[]
   usages          SubscriptionUsage[]
+  debts           LessonDebt[]
 
   @@index([organizationId, startsAt])
   @@index([teacherId, startsAt])

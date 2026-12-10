@@ -24,6 +24,7 @@ import {
   studentName,
   toJson,
 } from '../finance-log/payment-log.js';
+import { lockStudent, settleLessonDebts } from '../shared/lesson-debt.js';
 import { assertPeriodsOpen } from '../shared/period-lock.js';
 import type { CreatePaymentDto } from './dto/create-payment.dto.js';
 import type { ListPaymentsQueryDto } from './dto/list-payments-query.dto.js';
@@ -41,7 +42,13 @@ type OrganizationSession = {
 const paymentInclude = {
   student: { select: { id: true, firstName: true, lastName: true } },
   subscription: {
-    select: { id: true, lessonsTotal: true, lessonsLeft: true, status: true },
+    select: {
+      id: true,
+      lessonsTotal: true,
+      lessonsLeft: true,
+      status: true,
+      _count: { select: { lessonDebts: true } },
+    },
   },
   createdBy: { select: { id: true, name: true } },
 } satisfies Prisma.PaymentInclude;
@@ -161,6 +168,7 @@ export class PaymentsService {
 
     const payment = await this.prisma.$transaction(async (tx) => {
       await assertPeriodsOpen(tx, organizationId, [dto.paidOn]);
+      await lockStudent(tx, dto.studentId);
 
       const subscription = await tx.studentSubscription.create({
         data: {
@@ -186,6 +194,15 @@ export class PaymentsService {
           comment: 'Оплата',
           createdByUserId: session.user.id,
         },
+      });
+
+      // Занятия, проведённые в долг, списываются с нового пакета сегодняшним
+      // числом — выручка за них попадает в текущий месяц
+      await settleLessonDebts(tx, {
+        organizationId,
+        studentId: dto.studentId,
+        subscriptionId: subscription.id,
+        userId: session.user.id,
       });
 
       const created = await tx.payment.create({
@@ -278,6 +295,7 @@ export class PaymentsService {
 
       if (subscription) {
         if (dto.lessonsCount !== undefined) {
+          await lockStudent(tx, payment.student.id);
           await this.changePackageSize(
             tx,
             organizationId,
@@ -285,6 +303,13 @@ export class PaymentsService {
             dto.lessonsCount,
             session.user.id,
           );
+          // Если пакет увеличили, добавленные занятия гасят долги
+          await settleLessonDebts(tx, {
+            organizationId,
+            studentId: payment.student.id,
+            subscriptionId: subscription.id,
+            userId: session.user.id,
+          });
         }
 
         const data: Prisma.StudentSubscriptionUpdateInput = {};
@@ -349,6 +374,9 @@ export class PaymentsService {
       await assertPeriodsOpen(tx, organizationId, [
         this.toPaidOn(payment.paidAt),
       ]);
+      // Ученик блокируется раньше пакета — в том же порядке, что при
+      // проведении занятия, иначе встречные блокировки дают дедлок
+      await lockStudent(tx, payment.student.id);
 
       const { count } = await tx.payment.updateMany({
         where: { id, organizationId, status: PaymentStatus.COMPLETED },
@@ -590,6 +618,7 @@ export class PaymentsService {
       amount: payment.amount.toFixed(2),
       currency: payment.currency,
       lessonsCount: payment.subscription?.lessonsTotal ?? null,
+      debtLessonsSettled: payment.subscription?._count.lessonDebts ?? 0,
       method: payment.method,
       status: payment.status,
       paidOn: payment.paidAt.toISOString().slice(0, 10),

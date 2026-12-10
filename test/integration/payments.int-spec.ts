@@ -106,28 +106,24 @@ describe('Оплаты (реальная база)', () => {
         }),
       ]);
 
-      // Ровно одна операция проходит, вторая получает 409
-      expect(
-        [cancel, lesson].filter((result) => result.status === 'fulfilled'),
-      ).toHaveLength(1);
+      // Занятие проводится всегда: из пакета или в долг
+      expect(lesson.status).toBe('fulfilled');
 
       const stored = await prisma.payment.findUniqueOrThrow({
         where: { id: payment.id },
       });
-      const lessonsCount = await prisma.lesson.count({
-        where: { participants: { some: { studentId: student.id } } },
+      const debts = await prisma.lessonDebt.count({
+        where: { studentId: student.id, settledAt: null },
       });
 
       if (cancel.status === 'fulfilled') {
-        expect(lesson.status === 'rejected' && lesson.reason).toBeInstanceOf(
-          ConflictException,
-        );
+        // Оплата отменилась первой — занятие ушло в долг
         expect(stored.status).toBe('CANCELED');
-        expect(lessonsCount).toBe(0);
+        expect(debts).toBe(1);
       } else {
         expect(cancel.reason).toBeInstanceOf(ConflictException);
         expect(stored.status).toBe('COMPLETED');
-        expect(lessonsCount).toBe(1);
+        expect(debts).toBe(0);
       }
 
       expect(await lessonsLeft(prisma, student.id)).toBe(0);

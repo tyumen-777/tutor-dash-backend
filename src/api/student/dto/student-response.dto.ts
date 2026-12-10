@@ -107,7 +107,7 @@ export const studentResponseSchema = z
       .int()
       .meta({
         description:
-          'Lessons left on the student balance across all non-canceled packages.',
+          'Lessons left on the student balance across all non-canceled packages minus unpaid lessons held on credit; negative means debt.',
         examples: [6],
       }),
     createdAt: z.iso.datetime().meta({
@@ -174,8 +174,22 @@ export const studentBalanceResponseSchema = z
       .number()
       .int()
       .meta({
-        description: 'Lessons left on the balance.',
+        description:
+          'Lessons left on the balance; negative means lessons held on credit.',
         examples: [6],
+      }),
+    debts: z
+      .array(
+        z.object({
+          lessonId: z.uuid().meta({ description: 'Lesson held on credit.' }),
+          startsAt: z.iso.datetime().meta({
+            description: 'Lesson start time (ISO 8601).',
+          }),
+        }),
+      )
+      .meta({
+        description:
+          'Unpaid lessons held on credit, oldest first; the next payment settles them.',
       }),
     lastPaidOn: z.iso
       .date()

@@ -35,21 +35,6 @@ describe('Списание занятий (реальная база)', () => {
     await expectLedgerConsistent(prisma, student.id);
   });
 
-  it('без оплаченных занятий занятие не вносится и ничего не меняет', async () => {
-    const { session, student, teacher } = await createSchoolWithStudent(prisma);
-
-    await expect(
-      lessons.createLesson(session, {
-        studentId: student.id,
-        teacherId: teacher.id,
-        startsAt: moscow('2026-12-10', '15:00'),
-        durationMin: 60,
-      }),
-    ).rejects.toThrow('Student has no paid lessons left');
-
-    expect(await prisma.lesson.count()).toBe(0);
-  });
-
   it('отмена занятия возвращает его в пакет', async () => {
     const { session, student, teacher } = await createSchoolWithStudent(prisma);
 
@@ -155,7 +140,7 @@ describe('Списание занятий (реальная база)', () => {
     await expectLedgerConsistent(prisma, student.id);
   });
 
-  it('последнее занятие не списывается дважды при одновременных запросах', async () => {
+  it('последнее оплаченное занятие списывается один раз, остальные уходят в долг', async () => {
     const { session, student, teacher, organization } =
       await createSchoolWithStudent(prisma);
     // Второе занятие ведёт другой преподаватель, чтобы не мешал запрет пересечений
@@ -187,15 +172,14 @@ describe('Списание занятий (реальная база)', () => {
       ),
     );
 
-    const fulfilled = results.filter((result) => result.status === 'fulfilled');
-    const rejected = results.filter((result) => result.status === 'rejected');
-
-    expect(fulfilled).toHaveLength(1);
-    for (const result of rejected) {
-      expect(result.reason).toBeInstanceOf(ConflictException);
-    }
-    expect(await prisma.lesson.count()).toBe(1);
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(
+      true,
+    );
+    expect(await prisma.lesson.count()).toBe(5);
     expect(await lessonsLeft(prisma, student.id)).toBe(0);
+    expect(await prisma.lessonDebt.count({ where: { settledAt: null } })).toBe(
+      4,
+    );
     await expectLedgerConsistent(prisma, student.id);
   });
 

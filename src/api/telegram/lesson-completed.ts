@@ -29,6 +29,10 @@ export function buildLessonCompletedText(params: {
     '',
     ...(params.lowBalance
       ? buildLowBalanceLines(params.lessonsLeft)
-      : [`Остаток: ${pluralizeLessons(params.lessonsLeft)}.`]),
+      : [
+          params.lessonsLeft < 0
+            ? `В долг: ${pluralizeLessons(-params.lessonsLeft)}.`
+            : `Остаток: ${pluralizeLessons(params.lessonsLeft)}.`,
+        ]),
   ].join('\n');
 }

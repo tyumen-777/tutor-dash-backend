@@ -6,9 +6,9 @@ import {
   LessonStatus,
   PaymentStatus,
   StudentStatus,
-  SubscriptionStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { getStudentBalances } from '../shared/lesson-debt.js';
 import type { DashboardSummaryResponseDto } from './dto/dashboard-summary-response.dto.js';
 import { buildFinance } from './finance.js';
 import {
@@ -181,7 +181,8 @@ export class DashboardService {
   /**
    * Заработанное за месяц и обязательства школы на сегодня.
    * Цена занятия — цена пакета, из которого оно списано, делённая на
-   * количество занятий в пакете.
+   * количество занятий в пакете. Занятие, проведённое в долг, попадает
+   * в месяц погашения долга, а не в месяц проведения.
    */
   private async getEarnings(
     organizationId: string,
@@ -197,11 +198,13 @@ export class DashboardService {
           FROM "subscription_usages" u
           JOIN "lessons" l ON l."id" = u."lessonId"
           JOIN "student_subscriptions" s ON s."id" = u."subscriptionId"
+          LEFT JOIN "lesson_debts" d
+            ON d."lessonId" = u."lessonId" AND d."studentId" = u."studentId"
           WHERE u."organizationId" = ${organizationId}
             AND u."type" = 'LESSON'
             AND l."status" = 'COMPLETED'
-            AND l."startsAt" >= ${monthLessons.gte}
-            AND l."startsAt" < ${monthLessons.lt}`,
+            AND COALESCE(d."settledAt", l."startsAt") >= ${monthLessons.gte}
+            AND COALESCE(d."settledAt", l."startsAt") < ${monthLessons.lt}`,
         this.prisma.$queryRaw<{ amount: Prisma.Decimal | null }[]>`
           SELECT ROUND(SUM(s."price" * s."lessonsLeft" / s."lessonsTotal"), 2)
             AS "amount"
@@ -412,31 +415,18 @@ export class DashboardService {
       .slice(0, TEACHERS_LIMIT);
   }
 
-  // Остаток — сумма по неотменённым пакетам, как в GET /students/:id/balance
+  // Остаток — как в GET /students/:id/balance: пакеты минус долг
   private async getLowBalanceStudents(organizationId: string) {
-    const [students, balances] = await this.prisma.$transaction([
-      this.prisma.student.findMany({
-        where: { organizationId, status: StudentStatus.ACTIVE },
-        select: {
-          ...studentRefSelect,
-          teacher: { select: { id: true, fullName: true } },
-        },
-      }),
-      this.prisma.studentSubscription.groupBy({
-        by: ['studentId'],
-        where: {
-          organizationId,
-          status: { not: SubscriptionStatus.CANCELED },
-        },
-        orderBy: { studentId: 'asc' },
-        _sum: { lessonsLeft: true },
-      }),
-    ]);
-    const lessonsLeftByStudent = new Map(
-      balances.map((balance) => [
-        balance.studentId,
-        balance._sum?.lessonsLeft ?? 0,
-      ]),
+    const students = await this.prisma.student.findMany({
+      where: { organizationId, status: StudentStatus.ACTIVE },
+      select: {
+        ...studentRefSelect,
+        teacher: { select: { id: true, fullName: true } },
+      },
+    });
+    const lessonsLeftByStudent = await getStudentBalances(
+      this.prisma,
+      students.map((student) => student.id),
     );
     const lowBalance = students
       .map((student) => ({

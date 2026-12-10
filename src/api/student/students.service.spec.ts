@@ -265,6 +265,7 @@ describe('StudentsService.listStudents', () => {
           ),
         ),
       },
+      lessonDebt: { groupBy: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((queries: Promise<unknown>[]) =>
         Promise.all(queries),
       ),

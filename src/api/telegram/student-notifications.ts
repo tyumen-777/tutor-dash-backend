@@ -2,8 +2,8 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import {
   NotificationType,
   StudentStatus,
-  SubscriptionStatus,
 } from '../../generated/prisma/enums.js';
+import { getStudentBalances } from '../shared/lesson-debt.js';
 import { buildLessonCompletedText } from './lesson-completed.js';
 import {
   buildLowBalanceText,
@@ -50,11 +50,8 @@ export async function enqueueLessonHeldNotifications(
         telegramLinks: { select: { chatId: true } },
       },
     }),
-    // Остаток — как в GET /students/:id/balance: сумма по неотменённым пакетам
-    tx.studentSubscription.aggregate({
-      where: { studentId, status: { not: SubscriptionStatus.CANCELED } },
-      _sum: { lessonsLeft: true },
-    }),
+    // Остаток — как в GET /students/:id/balance: пакеты минус долг
+    getStudentBalances(tx, [studentId]),
   ]);
 
   if (
@@ -64,7 +61,7 @@ export async function enqueueLessonHeldNotifications(
     return;
   }
 
-  const lessonsLeft = balance._sum.lessonsLeft ?? 0;
+  const lessonsLeft = balance.get(studentId) ?? 0;
   const threshold = organization.lowBalanceNotifyAt;
   let type: NotificationType;
   let text: string;

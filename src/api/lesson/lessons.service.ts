@@ -15,6 +15,7 @@ import {
   SubscriptionUsageType,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { lockStudent, settleLessonDebts } from '../shared/lesson-debt.js';
 import { assertPeriodsOpen } from '../shared/period-lock.js';
 import {
   resolveTeacherScope,
@@ -48,6 +49,7 @@ const lessonInclude = {
   },
   organization: { select: { currency: true } },
   deletedBy: { select: { id: true, name: true } },
+  debts: { select: { settledAt: true }, take: 1 },
 } satisfies Prisma.LessonInclude;
 
 type LessonWithRelations = Prisma.LessonGetPayload<{
@@ -224,6 +226,9 @@ export class LessonsService {
       lesson = await this.prisma.$transaction(async (tx) => {
         await assertPeriodsOpen(tx, organizationId, [startsAt]);
 
+        await lockStudent(tx, dto.studentId);
+
+        // Без оплаченного остатка занятие проводится в долг
         const subscriptionId = await this.deductLesson(tx, dto.studentId);
 
         const created = await tx.lesson.create({
@@ -251,17 +256,28 @@ export class LessonsService {
           },
         });
 
-        await tx.subscriptionUsage.create({
-          data: {
-            organizationId,
-            subscriptionId,
-            studentId: dto.studentId,
-            lessonId: created.id,
-            type: SubscriptionUsageType.LESSON,
-            lessonsDelta: -1,
-            createdByUserId: session.user.id,
-          },
-        });
+        if (subscriptionId) {
+          await tx.subscriptionUsage.create({
+            data: {
+              organizationId,
+              subscriptionId,
+              studentId: dto.studentId,
+              lessonId: created.id,
+              type: SubscriptionUsageType.LESSON,
+              lessonsDelta: -1,
+              createdByUserId: session.user.id,
+            },
+          });
+        } else {
+          await tx.lessonDebt.create({
+            data: {
+              organizationId,
+              studentId: dto.studentId,
+              lessonId: created.id,
+              createdByUserId: session.user.id,
+            },
+          });
+        }
 
         const held = await tx.lesson.findUniqueOrThrow({
           where: { id: created.id },
@@ -533,7 +549,9 @@ export class LessonsService {
   }
 
   /**
-   * Возвращает занятие в те пакеты, из которых оно было списано.
+   * Возвращает занятие в те пакеты, из которых оно было списано, а если
+   * оно было в долг и ещё не оплачено — снимает долг. Вернувшееся в пакет
+   * занятие сразу гасит другие долги ученика, если они есть.
    */
   private async restoreDeductedLessons(
     tx: Prisma.TransactionClient,
@@ -542,6 +560,18 @@ export class LessonsService {
     userId: string,
     comment: string,
   ): Promise<void> {
+    const participants = await tx.lessonParticipant.findMany({
+      where: { lessonId },
+      select: { studentId: true },
+    });
+
+    for (const { studentId } of participants) {
+      await lockStudent(tx, studentId);
+    }
+
+    // Непогашенный долг просто исчезает: списывать было нечего
+    await tx.lessonDebt.deleteMany({ where: { lessonId, settledAt: null } });
+
     const usages = await tx.subscriptionUsage.findMany({
       where: { lessonId, type: SubscriptionUsageType.LESSON },
       select: { subscriptionId: true, studentId: true },
@@ -575,16 +605,25 @@ export class LessonsService {
           createdByUserId: userId,
         },
       });
+
+      await settleLessonDebts(tx, {
+        organizationId,
+        studentId: usage.studentId,
+        subscriptionId: usage.subscriptionId,
+        userId,
+      });
     }
   }
 
   /**
    * Списывает одно занятие с самого раннего активного пакета ученика (FIFO).
+   * Возвращает null, если оплаченных занятий нет — тогда занятие идёт в долг.
+   * Вызывающий код держит lockStudent.
    */
   private async deductLesson(
     tx: Prisma.TransactionClient,
     studentId: string,
-  ): Promise<string> {
+  ): Promise<string | null> {
     const subscription = await tx.studentSubscription.findFirst({
       where: {
         studentId,
@@ -596,7 +635,7 @@ export class LessonsService {
     });
 
     if (!subscription) {
-      throw this.noLessonsLeftException();
+      return null;
     }
 
     // Условие lessonsLeft > 0 защищает от параллельного списания последнего занятия
@@ -726,6 +765,11 @@ export class LessonsService {
       deleteReason: lesson.deleteReason,
       deletedAt: lesson.deletedAt?.toISOString() ?? null,
       deletedBy: lesson.deletedBy,
+      debt: lesson.debts[0]
+        ? {
+            settledAt: lesson.debts[0].settledAt?.toISOString() ?? null,
+          }
+        : null,
       createdAt: lesson.createdAt.toISOString(),
     };
   }

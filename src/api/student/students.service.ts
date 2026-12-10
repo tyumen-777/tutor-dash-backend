@@ -13,6 +13,7 @@ import {
   SubscriptionStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { getStudentBalances } from '../shared/lesson-debt.js';
 import { schoolToday } from '../dashboard/school-date.js';
 import {
   resolveTeacherScope,
@@ -197,7 +198,7 @@ export class StudentsService {
     const scope = await this.getScope(organizationId, session);
     await this.findStudent(organizationId, id, undefined, scope);
 
-    const [packages, lastPayment] = await this.prisma.$transaction([
+    const [packages, lastPayment, debts] = await this.prisma.$transaction([
       this.prisma.studentSubscription.aggregate({
         where: { studentId: id, status: { not: SubscriptionStatus.CANCELED } },
         _sum: { lessonsTotal: true, lessonsLeft: true },
@@ -207,15 +208,24 @@ export class StudentsService {
         orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
         select: { paidAt: true },
       }),
+      this.prisma.lessonDebt.findMany({
+        where: { studentId: id, settledAt: null },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { lessonId: true, lesson: { select: { startsAt: true } } },
+      }),
     ]);
 
     const lessonsTotal = packages._sum.lessonsTotal ?? 0;
-    const lessonsLeft = packages._sum.lessonsLeft ?? 0;
+    const packagesLeft = packages._sum.lessonsLeft ?? 0;
 
     return {
       lessonsTotal,
-      lessonsUsed: lessonsTotal - lessonsLeft,
-      lessonsLeft,
+      lessonsUsed: lessonsTotal - packagesLeft,
+      lessonsLeft: packagesLeft - debts.length,
+      debts: debts.map((debt) => ({
+        lessonId: debt.lessonId,
+        startsAt: debt.lesson.startsAt.toISOString(),
+      })),
       lastPaidOn: lastPayment ? this.formatDate(lastPayment.paidAt) : null,
     };
   }
@@ -502,28 +512,9 @@ export class StudentsService {
     }
   }
 
-  private async getLessonsLeft(
-    studentIds: string[],
-  ): Promise<Map<string, number>> {
-    if (studentIds.length === 0) {
-      return new Map();
-    }
-
-    const balances = await this.prisma.studentSubscription.groupBy({
-      by: ['studentId'],
-      where: {
-        studentId: { in: studentIds },
-        status: { not: SubscriptionStatus.CANCELED },
-      },
-      _sum: { lessonsLeft: true },
-    });
-
-    return new Map(
-      balances.map((balance) => [
-        balance.studentId,
-        balance._sum.lessonsLeft ?? 0,
-      ]),
-    );
+  // Отрицательный остаток — занятия, проведённые в долг
+  private getLessonsLeft(studentIds: string[]): Promise<Map<string, number>> {
+    return getStudentBalances(this.prisma, studentIds);
   }
 
   private studentHasHistoryException(): ConflictException {

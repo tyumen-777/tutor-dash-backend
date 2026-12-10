@@ -42,6 +42,14 @@ export const paymentResponseSchema = z
           'Number of lessons credited for this payment; null if the payment is not linked to a package.',
         examples: [8],
       }),
+    debtLessonsSettled: z
+      .number()
+      .int()
+      .meta({
+        description:
+          'Lessons held on credit that were settled from this payment package.',
+        examples: [2],
+      }),
     method: z.enum(['CASH', 'CARD', 'TRANSFER', 'OTHER']).meta({
       description: 'Payment method.',
       examples: ['TRANSFER'],
