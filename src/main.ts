@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
+import { HttpMetricsMiddleware } from './infra/metrics/http-metrics.middleware.js';
 import { Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SwaggerModule } from '@nestjs/swagger';
@@ -21,6 +22,9 @@ async function bootstrap() {
   // req.ip для rate limit: X-Forwarded-For учитываем только от своих proxy
   const trustedProxies = configService.get('TRUSTED_PROXIES', { infer: true });
   app.set('trust proxy', trustedProxies.length > 0 ? trustedProxies : false);
+
+  // Первым: считаем и запросы, на которые ответят helmet, CORS и guard'ы
+  app.use(app.get(HttpMetricsMiddleware).use);
 
   app.use(helmet());
 

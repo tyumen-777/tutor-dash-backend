@@ -79,6 +79,21 @@ const envSchema = z
 
     // Адрес отправителя на домене, подтверждённом в Postbox
     EMAIL_FROM: z.string().min(3).default('EduDash <no-reply@edudash.org>'),
+
+    // Метрики Prometheus на отдельном порту. Порту не назначают публичный
+    // домен: Prometheus забирает их по внутренней сети. По умолчанию
+    // выключены только при NODE_ENV=test.
+    METRICS_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) =>
+        value === undefined ? undefined : value === 'true',
+      ),
+
+    METRICS_PORT: z.coerce.number().int().positive().default(9464),
+
+    // Если задан, /metrics требует заголовок Authorization: Bearer <токен>
+    METRICS_TOKEN: z.string().min(16).optional(),
   })
   .refine((env) => !env.TELEGRAM_WEBHOOK_URL || env.TELEGRAM_WEBHOOK_SECRET, {
     path: ['TELEGRAM_WEBHOOK_SECRET'],

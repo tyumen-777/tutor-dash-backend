@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Env } from '../../config/index.js';
+import { MetricsService } from '../../infra/metrics/metrics.service.js';
 import { TelegramApi } from './telegram-api.js';
 import { startRetryDelayMs } from './telegram-bot.runner.js';
 
@@ -10,7 +11,7 @@ function createApi(env: Partial<Env>): TelegramApi {
     get: (key: keyof Env) => env[key],
   } as unknown as ConfigService<Env, true>;
 
-  return new TelegramApi(config);
+  return new TelegramApi(config, new MetricsService());
 }
 
 function jsonResponse(body: unknown): Response {

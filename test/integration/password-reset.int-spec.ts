@@ -8,6 +8,7 @@ import type {
 } from '../../src/api/email/postbox-client.js';
 import { PasswordResetService } from '../../src/api/password-reset/password-reset.service.js';
 import type { Env } from '../../src/config/index.js';
+import { MetricsService } from '../../src/infra/metrics/metrics.service.js';
 import { createSchool, useDatabase } from './harness.js';
 
 const MINUTE = 60 * 1000;
@@ -23,6 +24,7 @@ describe('Сброс пароля (реальная база)', () => {
       Env,
       true
     >,
+    new MetricsService(),
   );
 
   beforeEach(() => {

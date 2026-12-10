@@ -2,6 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../config/index.js';
+import {
+  MetricsService,
+  networkErrorResult,
+} from '../../infra/metrics/metrics.service.js';
 
 const DEFAULT_API_URL = 'https://api.telegram.org';
 
@@ -52,6 +56,33 @@ export class TelegramApiError extends Error {
   }
 }
 
+// Ответ не от Telegram: прокси или балансировщик вернул не JSON
+export class TelegramTransportError extends Error {
+  constructor(
+    method: string,
+    readonly status: number,
+  ) {
+    super(
+      `Telegram ${method} failed: HTTP ${status} without JSON body (check TELEGRAM_API_URL and TELEGRAM_API_PROXY_SECRET)`,
+    );
+  }
+}
+
+/**
+ * Метка result для external_api_requests_total.
+ */
+export function telegramErrorResult(error: unknown): string {
+  if (error instanceof TelegramApiError) {
+    return String(error.code);
+  }
+
+  if (error instanceof TelegramTransportError) {
+    return `http_${error.status}`;
+  }
+
+  return networkErrorResult(error) ?? 'error';
+}
+
 type ApiResponse<T> =
   | { ok: true; result: T }
   | {
@@ -73,7 +104,10 @@ export class TelegramApi {
   private readonly proxySecret: string | undefined;
   private username: string | undefined;
 
-  constructor(config: ConfigService<Env, true>) {
+  constructor(
+    config: ConfigService<Env, true>,
+    private readonly metrics: MetricsService,
+  ) {
     this.token = config.get('TELEGRAM_BOT_TOKEN', { infer: true });
     this.apiUrl =
       config.get('TELEGRAM_API_URL', { infer: true }) ?? DEFAULT_API_URL;
@@ -139,15 +173,30 @@ export class TelegramApi {
     );
   }
 
-  private async call<T = unknown>(
+  private call<T = unknown>(
     method: string,
     body: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T> {
     if (!this.token) {
-      throw new Error('TELEGRAM_BOT_TOKEN is not set');
+      return Promise.reject(new Error('TELEGRAM_BOT_TOKEN is not set'));
     }
 
+    return this.metrics.trackExternal(
+      'telegram',
+      method,
+      () => this.request<T>(method, body, signal),
+      telegramErrorResult,
+      // getUpdates — long polling: длительность зависит от наличия сообщений
+      { duration: method !== 'getUpdates' },
+    );
+  }
+
+  private async request<T>(
+    method: string,
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const response = await fetch(`${this.apiUrl}/bot${this.token}/${method}`, {
       method: 'POST',
       headers: {
@@ -159,9 +208,7 @@ export class TelegramApi {
     });
     // Прокси или балансировщик может ответить не JSON (например, 403 от nginx)
     if (!response.headers.get('content-type')?.includes('application/json')) {
-      throw new Error(
-        `Telegram ${method} failed: HTTP ${response.status} without JSON body (check TELEGRAM_API_URL and TELEGRAM_API_PROXY_SECRET)`,
-      );
+      throw new TelegramTransportError(method, response.status);
     }
 
     const data = (await response.json()) as ApiResponse<T>;

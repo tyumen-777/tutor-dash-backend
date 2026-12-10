@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Env } from '../../config/index.js';
+import { MetricsService } from '../../infra/metrics/metrics.service.js';
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { EmailSender } from './email-sender.js';
 import {
@@ -51,10 +52,34 @@ function setup(
     get: () => 'https://edudash.org/',
   } as unknown as ConfigService<Env, true>;
 
-  return { sender: new EmailSender(prisma, postbox, config), update };
+  const metrics = new MetricsService();
+
+  return {
+    sender: new EmailSender(prisma, postbox, config, metrics),
+    update,
+    metrics,
+  };
 }
 
 describe('EmailSender', () => {
+  it('считает отправку и ошибку в метриках', async () => {
+    const ok = setup(vi.fn().mockResolvedValue('msg-1'));
+    await ok.sender.tick();
+
+    expect(await ok.metrics.registry.metrics()).toContain(
+      'outbox_send_total{queue="email",type="INVITATION",result="sent"} 1',
+    );
+
+    const failing = setup(
+      vi.fn().mockRejectedValue(new EmailSendError('denied', true)),
+    );
+    await failing.sender.tick();
+
+    expect(await failing.metrics.registry.metrics()).toContain(
+      'outbox_send_total{queue="email",type="INVITATION",result="failed"} 1',
+    );
+  });
+
   it('отправляет письмо со ссылкой на приглашение', async () => {
     const send = vi.fn().mockResolvedValue('msg-1');
     const { sender, update } = setup(send);

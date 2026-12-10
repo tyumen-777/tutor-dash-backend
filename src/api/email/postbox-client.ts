@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 
 import type { Env } from '../../config/index.js';
+import {
+  MetricsService,
+  networkErrorResult,
+} from '../../infra/metrics/metrics.service.js';
 
 // Регион Yandex Cloud для SES-совместимого API Postbox
 const POSTBOX_REGION = 'ru-central1';
@@ -33,7 +37,10 @@ export class PostboxClient {
   private readonly client: SESv2Client | undefined;
   private readonly from: string;
 
-  constructor(config: ConfigService<Env, true>) {
+  constructor(
+    config: ConfigService<Env, true>,
+    private readonly metrics: MetricsService,
+  ) {
     const accessKeyId = config.get('POSTBOX_ACCESS_KEY_ID', { infer: true });
     const secretAccessKey = config.get('POSTBOX_SECRET_ACCESS_KEY', {
       infer: true,
@@ -63,22 +70,30 @@ export class PostboxClient {
       throw new EmailSendError('Postbox is not configured', false);
     }
 
+    const client = this.client;
+
     try {
-      const result = await this.client.send(
-        new SendEmailCommand({
-          FromEmailAddress: this.from,
-          Destination: { ToAddresses: [email.to] },
-          Content: {
-            Simple: {
-              Subject: { Data: email.subject, Charset: 'UTF-8' },
-              Body: {
-                Html: { Data: email.html, Charset: 'UTF-8' },
-                Text: { Data: email.text, Charset: 'UTF-8' },
+      const result = await this.metrics.trackExternal(
+        'postbox',
+        'SendEmail',
+        () =>
+          client.send(
+            new SendEmailCommand({
+              FromEmailAddress: this.from,
+              Destination: { ToAddresses: [email.to] },
+              Content: {
+                Simple: {
+                  Subject: { Data: email.subject, Charset: 'UTF-8' },
+                  Body: {
+                    Html: { Data: email.html, Charset: 'UTF-8' },
+                    Text: { Data: email.text, Charset: 'UTF-8' },
+                  },
+                },
               },
-            },
-          },
-        }),
-        { abortSignal: AbortSignal.timeout(15_000) },
+            }),
+            { abortSignal: AbortSignal.timeout(15_000) },
+          ),
+        postboxErrorResult,
       );
 
       return result.MessageId;
@@ -86,6 +101,21 @@ export class PostboxClient {
       throw toEmailSendError(error);
     }
   }
+}
+
+/**
+ * Метка result для external_api_requests_total: HTTP-статус ответа Postbox
+ * или timeout / network.
+ */
+export function postboxErrorResult(error: unknown): string {
+  const status = (error as { $metadata?: { httpStatusCode?: number } })
+    ?.$metadata?.httpStatusCode;
+
+  if (status) {
+    return String(status);
+  }
+
+  return networkErrorResult(error) ?? 'error';
 }
 
 export function toEmailSendError(error: unknown): EmailSendError {

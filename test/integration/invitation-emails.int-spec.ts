@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../src/config/index.js';
+import { MetricsService } from '../../src/infra/metrics/metrics.service.js';
 import { EmailSender } from '../../src/api/email/email-sender.js';
 import type { PostboxClient } from '../../src/api/email/postbox-client.js';
 import { OrganizationInvitationsService } from '../../src/api/organization/organization-invitations.service.js';
@@ -130,6 +131,7 @@ describe('Письма с приглашениями (реальная база)
       {
         get: () => 'https://edudash.test',
       } as unknown as ConfigService<Env, true>,
+      new MetricsService(),
     );
 
     await sender.tick();

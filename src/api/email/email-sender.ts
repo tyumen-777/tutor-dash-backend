@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../config/index.js';
 import { EmailStatus, EmailType } from '../../generated/prisma/enums.js';
+import { MetricsService } from '../../infra/metrics/metrics.service.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import {
   hashResetToken,
@@ -59,6 +60,7 @@ export class EmailSender
     private readonly prisma: PrismaService,
     private readonly postbox: PostboxClient,
     config: ConfigService<Env, true>,
+    private readonly metrics: MetricsService,
   ) {
     this.frontendOrigin = config
       .get('FRONTEND_ORIGIN', { infer: true })
@@ -66,6 +68,11 @@ export class EmailSender
   }
 
   onApplicationBootstrap(): void {
+    this.metrics.outboxSenderEnabled.set(
+      { queue: 'email' },
+      this.postbox.isEnabled ? 1 : 0,
+    );
+
     if (!this.postbox.isEnabled) {
       this.logger.warn('Postbox is not configured: emails stay in the queue');
       return;
@@ -102,7 +109,9 @@ export class EmailSender
         },
         { timeout: 120_000 },
       );
+      this.metrics.outboxLastTick.setToCurrentTime({ queue: 'email' });
     } catch (error) {
+      this.metrics.outboxTickErrors.inc({ queue: 'email' });
       this.logger.error('Failed to send emails', error);
     } finally {
       this.running = false;
@@ -119,6 +128,7 @@ export class EmailSender
         where: { id: email.id },
         data: { status: EmailStatus.CANCELED, secret: null },
       });
+      this.countSend(email, 'canceled');
       return;
     }
 
@@ -137,6 +147,7 @@ export class EmailSender
           secret: null,
         },
       });
+      this.countSend(email, 'sent');
     } catch (caught) {
       const error: EmailSendError = toEmailSendError(caught);
       const attempts = email.attempts + 1;
@@ -153,7 +164,12 @@ export class EmailSender
           lastError: error.message.slice(0, 1000),
         },
       });
+      this.countSend(email, failed ? 'failed' : 'retry');
     }
+  }
+
+  private countSend(email: PendingEmail, result: string): void {
+    this.metrics.outboxSent.inc({ queue: 'email', type: email.type, result });
   }
 
   private async render(

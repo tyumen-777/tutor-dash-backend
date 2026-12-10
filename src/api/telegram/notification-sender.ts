@@ -5,7 +5,11 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 
-import { NotificationStatus } from '../../generated/prisma/enums.js';
+import {
+  NotificationStatus,
+  type NotificationType,
+} from '../../generated/prisma/enums.js';
+import { MetricsService } from '../../infra/metrics/metrics.service.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { retryDelayMs } from '../shared/retry.js';
 import { TelegramApi, TelegramApiError } from './telegram-api.js';
@@ -19,6 +23,7 @@ const MAX_ATTEMPTS = 5;
 type PendingNotification = {
   id: string;
   chatId: bigint;
+  type: NotificationType;
   text: string;
   attempts: number;
 };
@@ -38,9 +43,15 @@ export class NotificationSender
   constructor(
     private readonly prisma: PrismaService,
     private readonly telegram: TelegramApi,
+    private readonly metrics: MetricsService,
   ) {}
 
   onApplicationBootstrap(): void {
+    this.metrics.outboxSenderEnabled.set(
+      { queue: 'telegram' },
+      this.telegram.isEnabled ? 1 : 0,
+    );
+
     if (!this.telegram.isEnabled) {
       return;
     }
@@ -63,7 +74,7 @@ export class NotificationSender
       await this.prisma.$transaction(
         async (tx) => {
           const batch = await tx.$queryRaw<PendingNotification[]>`
-            SELECT "id", "chatId", "text", "attempts"
+            SELECT "id", "chatId", "type", "text", "attempts"
             FROM "notifications"
             WHERE "status" = 'PENDING' AND "sendAt" <= now()
             ORDER BY "sendAt"
@@ -79,7 +90,9 @@ export class NotificationSender
         },
         { timeout: 60_000 },
       );
+      this.metrics.outboxLastTick.setToCurrentTime({ queue: 'telegram' });
     } catch (error) {
+      this.metrics.outboxTickErrors.inc({ queue: 'telegram' });
       this.logger.error('Failed to send notifications', error);
     } finally {
       this.running = false;
@@ -101,6 +114,7 @@ export class NotificationSender
           lastError: null,
         },
       });
+      this.countSend(notification, 'sent');
     } catch (error) {
       const attempts = notification.attempts + 1;
       const message = error instanceof Error ? error.message : String(error);
@@ -118,6 +132,7 @@ export class NotificationSender
             lastError: message,
           },
         });
+        this.countSend(notification, 'failed');
         return;
       }
 
@@ -141,6 +156,15 @@ export class NotificationSender
           lastError: message,
         },
       });
+      this.countSend(notification, failed ? 'failed' : 'retry');
     }
+  }
+
+  private countSend(notification: PendingNotification, result: string): void {
+    this.metrics.outboxSent.inc({
+      queue: 'telegram',
+      type: notification.type,
+      result,
+    });
   }
 }
