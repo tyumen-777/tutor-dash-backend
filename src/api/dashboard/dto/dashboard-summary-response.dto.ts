@@ -62,13 +62,14 @@ const lowBalanceStudentSchema = studentRefSchema.extend({
       description: 'Start of the last completed lesson in ISO 8601 format.',
       examples: ['2026-10-29T15:00:00.000Z'],
     }),
-  teacher: z
-    .object({
-      id: z.uuid().meta({ description: 'Teacher ID.' }),
-      fullName: z.string().meta({ description: 'Full name of the teacher.' }),
-    })
-    .nullable()
-    .meta({ description: 'Main teacher of the student.' }),
+  teachers: z
+    .array(
+      z.object({
+        id: z.uuid().meta({ description: 'Teacher ID.' }),
+        fullName: z.string().meta({ description: 'Full name of the teacher.' }),
+      }),
+    )
+    .meta({ description: 'Teachers of the student, by full name.' }),
 });
 
 export const dashboardSummaryResponseSchema = z

@@ -32,7 +32,8 @@ function createPrisma() {
       findFirst: vi.fn().mockResolvedValue({
         id: STUDENT,
         status: 'ACTIVE',
-        teacherId: OTHER_TEACHER,
+        // Связи отфильтрованы по преподавателю из scope: чужой ученик — пусто
+        teachers: [],
       }),
     },
     teacher: {
@@ -124,7 +125,8 @@ describe('LessonsService for a teacher', () => {
       prisma.student.findFirst.mockResolvedValue({
         id: STUDENT,
         status: 'ACTIVE',
-        teacherId: OWN_TEACHER,
+        // Общий ученик: связь с текущим преподавателем есть
+        teachers: [{ teacherId: OWN_TEACHER }],
       });
     });
 

@@ -9,7 +9,7 @@ import {
   studentLevelIdSchema,
   studentNoteSchema,
   studentPhoneSchema,
-  studentTeacherIdSchema,
+  studentTeacherIdsSchema,
   studentTelegramSchema,
   studentTimezoneSchema,
   studentUpdatableStatusSchema,
@@ -23,7 +23,8 @@ export const updateStudentSchema = z
     email: clearableText(studentEmailSchema),
     phone: clearableText(studentPhoneSchema),
     telegram: clearableText(studentTelegramSchema),
-    teacherId: clearableText(studentTeacherIdSchema),
+    // Если передан, заменяет набор преподавателей целиком; [] — снять всех
+    teacherIds: studentTeacherIdsSchema.optional(),
     levelId: clearableText(studentLevelIdSchema),
     birthDate: clearableText(studentBirthDateSchema),
     timezone: clearableText(studentTimezoneSchema),

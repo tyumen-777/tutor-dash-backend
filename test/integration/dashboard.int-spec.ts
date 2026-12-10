@@ -153,7 +153,7 @@ describe('Финансы на дашборде (реальная база)', () 
   });
 
   it('ученик без остатка попадает в список «мало занятий»', async () => {
-    const { session, student } = await december();
+    const { session, student, teacher } = await december();
     const before = await dashboard.getSummary(session);
 
     expect(before.students.lowBalanceCount).toBe(0);
@@ -162,7 +162,7 @@ describe('Финансы на дашборде (реальная база)', () 
     for (let day = 7; day <= 14; day += 1) {
       await lessons.createLesson(session, {
         studentId: student.id,
-        teacherId: student.teacherId!,
+        teacherId: teacher.id,
         startsAt: moscow(`2026-12-${String(day).padStart(2, '0')}`, '10:00'),
         durationMin: 60,
       });
@@ -175,6 +175,7 @@ describe('Финансы на дашборде (реальная база)', () 
       id: student.id,
       lessonsLeft: 0,
       lastPaidOn: '2026-12-02',
+      teachers: [{ id: teacher.id, fullName: teacher.fullName }],
     });
     expect(after.finance?.prepaid).toBe('0.00');
   });

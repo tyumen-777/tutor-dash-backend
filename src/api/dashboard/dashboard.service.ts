@@ -421,7 +421,10 @@ export class DashboardService {
       where: { organizationId, status: StudentStatus.ACTIVE },
       select: {
         ...studentRefSelect,
-        teacher: { select: { id: true, fullName: true } },
+        teachers: {
+          select: { teacher: { select: { id: true, fullName: true } } },
+          orderBy: { teacher: { fullName: 'asc' } },
+        },
       },
     });
     const lessonsLeftByStudent = await getStudentBalances(
@@ -477,8 +480,11 @@ export class DashboardService {
       items: top.map((student, index) => {
         const lastPaidAt = lastPaidAtByStudent.get(student.id);
 
+        const { teachers, ...ref } = student;
+
         return {
-          ...student,
+          ...ref,
+          teachers: teachers.map((link) => link.teacher),
           // Оплата хранится как полдень UTC, поэтому дата берётся из UTC
           lastPaidOn: lastPaidAt ? lastPaidAt.toISOString().slice(0, 10) : null,
           lastLessonAt: lastLessons[index]?.startsAt.toISOString() ?? null,

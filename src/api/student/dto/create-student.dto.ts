@@ -61,11 +61,18 @@ export const studentTelegramSchema = z
     example: '@anna_smirnova',
   });
 
-export const studentTeacherIdSchema = z.uuid().meta({
-  description:
-    'ID of the main teacher (an active teacher of the organization).',
-  example: '01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b',
-});
+export const STUDENT_TEACHERS_MAX = 10;
+
+// Повторы отбрасываются; порядок не важен
+export const studentTeacherIdsSchema = z
+  .array(z.uuid())
+  .max(STUDENT_TEACHERS_MAX)
+  .transform((ids) => [...new Set(ids)])
+  .meta({
+    description:
+      'IDs of the teachers of the student. A lesson with any of them is deducted from the same student balance. New ones must be active teachers of the organization.',
+    example: ['01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b'],
+  });
 
 export const studentLevelIdSchema = z.uuid().meta({
   description: 'ID of a study level of the organization.',
@@ -116,7 +123,7 @@ export const createStudentSchema = z
     email: optionalText(studentEmailSchema),
     phone: optionalText(studentPhoneSchema),
     telegram: optionalText(studentTelegramSchema),
-    teacherId: optionalText(studentTeacherIdSchema),
+    teacherIds: studentTeacherIdsSchema.default([]),
     levelId: optionalText(studentLevelIdSchema),
     birthDate: optionalText(studentBirthDateSchema),
     timezone: optionalText(studentTimezoneSchema),

@@ -113,6 +113,7 @@ model organization {
   students           Student[]
   guardians          Guardian[]
   teachers           Teacher[]
+  studentTeachers    StudentTeacher[]
   subscriptionPlans  SubscriptionPlan[]
   subscriptions      StudentSubscription[]
   subscriptionUsages SubscriptionUsage[]
@@ -264,8 +265,6 @@ model Student {
   organizationId String
   // Аккаунт для будущего личного кабинета ученика
   userId         String?
-  // Основной преподаватель ученика
-  teacherId      String?       @db.Uuid
   firstName      String
   lastName       String?
   phone          String?
@@ -284,8 +283,9 @@ model Student {
 
   organization       organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user               user?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
-  teacher            Teacher?              @relation(fields: [teacherId], references: [id], onDelete: SetNull)
   level              StudyLevel?           @relation(fields: [levelId], references: [id], onDelete: Restrict)
+  // Преподаватели ученика; абонемент общий — занятие с любым списывает урок
+  teachers           StudentTeacher[]
   guardians          StudentGuardian[]
   subscriptions      StudentSubscription[]
   usages             SubscriptionUsage[]
@@ -301,9 +301,26 @@ model Student {
   @@unique([organizationId, userId])
   @@index([organizationId, status])
   @@index([organizationId, lastName, firstName])
-  @@index([teacherId])
   @@index([levelId])
   @@map("students")
+}
+
+// Закрепление ученика за преподавателем; у ученика может быть несколько
+model StudentTeacher {
+  organizationId String
+  studentId      String   @db.Uuid
+  teacherId      String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz
+
+  organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  // Закрепление — не история: удаление преподавателя просто снимает его
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, teacherId])
+  @@index([teacherId])
+  @@index([organizationId])
+  @@map("student_teachers")
 }
 
 // Родитель / законный представитель. Один родитель может быть у нескольких детей.
@@ -379,9 +396,9 @@ model Teacher {
   createdAt      DateTime  @default(now()) @db.Timestamptz
   updatedAt      DateTime  @updatedAt @db.Timestamptz
 
-  organization  organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  member        member?        @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  students      Student[]
+  organization  organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member        member?          @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  studentLinks  StudentTeacher[]
   scheduleRules ScheduleRule[]
   lessons       Lesson[]
   expenses      Expense[]

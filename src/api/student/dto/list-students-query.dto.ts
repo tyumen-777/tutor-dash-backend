@@ -15,7 +15,7 @@ export const listStudentsQuerySchema = z
         example: 'ACTIVE',
       }),
     teacherId: z.uuid().optional().meta({
-      description: 'Only students of this main teacher.',
+      description: 'Only students assigned to this teacher.',
       example: '01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b',
     }),
     limit: z.coerce.number().int().min(1).max(100).default(20).meta({

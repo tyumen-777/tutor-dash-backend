@@ -178,7 +178,17 @@ export class LessonsService {
     const [student, teacher] = await Promise.all([
       this.prisma.student.findFirst({
         where: { id: dto.studentId, organizationId },
-        select: { id: true, status: true, teacherId: true },
+        select: {
+          id: true,
+          status: true,
+          // Достаточно знать, закреплён ли ученик за преподавателем из scope
+          teachers: scope
+            ? {
+                where: { teacherId: scope.teacherId },
+                select: { teacherId: true },
+              }
+            : false,
+        },
       }),
       this.prisma.teacher.findFirst({
         where: { id: dto.teacherId, organizationId },
@@ -195,7 +205,7 @@ export class LessonsService {
     }
 
     // Преподаватель вносит занятия только закреплённым за ним ученикам
-    if (scope && student.teacherId !== scope.teacherId) {
+    if (scope && !student.teachers?.length) {
       throw new ForbiddenException('Student is not assigned to this teacher');
     }
 

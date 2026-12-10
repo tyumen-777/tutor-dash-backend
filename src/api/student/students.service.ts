@@ -34,13 +34,36 @@ type OrganizationSession = {
 };
 
 const studentInclude = {
-  teacher: { select: { id: true, fullName: true, isActive: true } },
+  teachers: {
+    select: {
+      teacher: { select: { id: true, fullName: true, isActive: true } },
+    },
+    orderBy: { teacher: { fullName: 'asc' } },
+  },
   level: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.StudentInclude;
 
 type StudentWithTeacher = Prisma.StudentGetPayload<{
   include: typeof studentInclude;
 }>;
+
+/**
+ * Преподаватель не знает, кто ещё занимается с его учеником: в ответе
+ * остаётся только он сам. Остальным ролям видны все преподаватели.
+ */
+function studentIncludeFor(scope: TeacherScope) {
+  if (!scope) {
+    return studentInclude;
+  }
+
+  return {
+    ...studentInclude,
+    teachers: {
+      ...studentInclude.teachers,
+      where: { teacherId: scope.teacherId },
+    },
+  } satisfies Prisma.StudentInclude;
+}
 
 @Injectable()
 export class StudentsService {
@@ -79,10 +102,10 @@ export class StudentsService {
     }
 
     // Преподаватель видит только закреплённых за ним учеников
-    if (scope) {
-      where.teacherId = scope.teacherId;
-    } else if (query.teacherId) {
-      where.teacherId = query.teacherId;
+    const teacherId = scope?.teacherId ?? query.teacherId;
+
+    if (teacherId) {
+      where.teachers = { some: { teacherId } };
     }
 
     // При сортировке по остатку равные остатки идут по ФИО от А до Я
@@ -95,7 +118,7 @@ export class StudentsService {
           orderBy,
           take: query.limit,
           skip: query.offset,
-          include: studentInclude,
+          include: studentIncludeFor(scope),
         }),
         this.prisma.student.count({ where }),
       ]);
@@ -133,7 +156,7 @@ export class StudentsService {
     const pageIds = ids.slice(offset, offset + query.limit);
     const students = await this.prisma.student.findMany({
       where: { id: { in: pageIds } },
-      include: studentInclude,
+      include: studentIncludeFor(scope),
     });
     const byId = new Map(students.map((student) => [student.id, student]));
     const page = pageIds
@@ -182,7 +205,7 @@ export class StudentsService {
     const student = await this.findStudent(
       organizationId,
       id,
-      studentInclude,
+      studentIncludeFor(scope),
       scope,
     );
     const lessonsLeft = await this.getLessonsLeft([student.id]);
@@ -236,9 +259,7 @@ export class StudentsService {
   ): Promise<StudentResponseDto> {
     const organizationId = this.getOrganizationId(session);
 
-    if (dto.teacherId) {
-      await this.assertActiveTeacher(organizationId, dto.teacherId);
-    }
+    await this.assertActiveTeachers(organizationId, dto.teacherIds);
 
     if (dto.levelId) {
       await this.assertStudyLevel(organizationId, dto.levelId);
@@ -247,7 +268,12 @@ export class StudentsService {
     const student = await this.prisma.student.create({
       data: {
         organizationId,
-        teacherId: dto.teacherId ?? null,
+        teachers: {
+          create: dto.teacherIds.map((teacherId) => ({
+            organizationId,
+            teacherId,
+          })),
+        },
         firstName: dto.firstName,
         lastName: dto.lastName ?? null,
         email: dto.email ?? null,
@@ -271,7 +297,9 @@ export class StudentsService {
     dto: UpdateStudentDto,
   ): Promise<StudentResponseDto> {
     const organizationId = this.getOrganizationId(session);
-    const student = await this.findStudent(organizationId, id);
+    const student = await this.findStudent(organizationId, id, {
+      teachers: { select: { teacherId: true } },
+    });
 
     // Из архива ученика возвращает только POST /students/:id/restore
     if (
@@ -284,10 +312,19 @@ export class StudentsService {
       );
     }
 
-    // Уже назначенного преподавателя оставляем, даже если он в архиве
-    if (dto.teacherId && dto.teacherId !== student.teacherId) {
-      await this.assertActiveTeacher(organizationId, dto.teacherId);
-    }
+    const currentTeacherIds = student.teachers.map((link) => link.teacherId);
+    const addedTeacherIds =
+      dto.teacherIds?.filter(
+        (teacherId) => !currentTeacherIds.includes(teacherId),
+      ) ?? [];
+    const removedTeacherIds = dto.teacherIds
+      ? currentTeacherIds.filter(
+          (teacherId) => !dto.teacherIds!.includes(teacherId),
+        )
+      : [];
+
+    // Уже назначенных преподавателей оставляем, даже если они в архиве
+    await this.assertActiveTeachers(organizationId, addedTeacherIds);
 
     if (dto.levelId && dto.levelId !== student.levelId) {
       await this.assertStudyLevel(organizationId, dto.levelId);
@@ -299,7 +336,18 @@ export class StudentsService {
       email: dto.email,
       phone: dto.phone,
       telegram: dto.telegram,
-      teacherId: dto.teacherId,
+      teachers:
+        addedTeacherIds.length || removedTeacherIds.length
+          ? {
+              deleteMany: removedTeacherIds.length
+                ? { teacherId: { in: removedTeacherIds } }
+                : undefined,
+              create: addedTeacherIds.map((teacherId) => ({
+                organizationId,
+                teacherId,
+              })),
+            }
+          : undefined,
       levelId: dto.levelId,
       birthDate:
         dto.birthDate === undefined
@@ -462,7 +510,11 @@ export class StudentsService {
   ): Promise<Prisma.StudentGetPayload<{ include: TInclude }>> {
     // Чужой ученик для преподавателя выглядит как несуществующий
     const student = await this.prisma.student.findFirst({
-      where: { id, organizationId, teacherId: scope?.teacherId },
+      where: {
+        id,
+        organizationId,
+        teachers: scope ? { some: { teacherId: scope.teacherId } } : undefined,
+      },
       include,
     });
 
@@ -480,20 +532,24 @@ export class StudentsService {
     return resolveTeacherScope(this.prisma, organizationId, session);
   }
 
-  private async assertActiveTeacher(
+  private async assertActiveTeachers(
     organizationId: string,
-    teacherId: string,
+    teacherIds: string[],
   ): Promise<void> {
-    const teacher = await this.prisma.teacher.findFirst({
-      where: { id: teacherId, organizationId },
+    if (!teacherIds.length) {
+      return;
+    }
+
+    const teachers = await this.prisma.teacher.findMany({
+      where: { id: { in: teacherIds }, organizationId },
       select: { isActive: true },
     });
 
-    if (!teacher) {
+    if (teachers.length !== teacherIds.length) {
       throw new BadRequestException('Teacher not found');
     }
 
-    if (!teacher.isActive) {
+    if (teachers.some((teacher) => !teacher.isActive)) {
       throw new BadRequestException('Teacher is archived');
     }
   }
@@ -548,7 +604,7 @@ export class StudentsService {
       email: student.email,
       phone: student.phone,
       telegram: student.telegram,
-      teacher: student.teacher,
+      teachers: student.teachers.map((link) => link.teacher),
       level: student.level,
       birthDate: student.birthDate ? this.formatDate(student.birthDate) : null,
       timezone: student.timezone,

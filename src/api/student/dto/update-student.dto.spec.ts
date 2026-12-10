@@ -29,7 +29,6 @@ describe('updateStudentSchema', () => {
         lastName: ' ',
         email: '',
         phone: null,
-        teacherId: '',
         birthDate: '',
         timezone: null,
         note: '',
@@ -38,11 +37,20 @@ describe('updateStudentSchema', () => {
       lastName: null,
       email: null,
       phone: null,
-      teacherId: null,
       birthDate: null,
       timezone: null,
       note: null,
     });
+  });
+
+  it('replaces teachers with a list; an empty list removes all', () => {
+    expect(updateStudentSchema.parse({ teacherIds: [] })).toEqual({
+      teacherIds: [],
+    });
+    expect(updateStudentSchema.parse({})).toEqual({});
+    expect(updateStudentSchema.safeParse({ teacherIds: null }).success).toBe(
+      false,
+    );
   });
 
   it('accepts the paused status', () => {

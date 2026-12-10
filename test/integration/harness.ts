@@ -137,7 +137,9 @@ export function createStudent(
   return prisma.student.create({
     data: {
       organizationId,
-      teacherId: teacherId ?? null,
+      teachers: teacherId
+        ? { create: { organizationId, teacherId } }
+        : undefined,
       firstName: 'Анна',
       lastName: `Ученица ${randomUUID().slice(0, 4)}`,
     },

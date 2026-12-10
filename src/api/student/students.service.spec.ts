@@ -245,7 +245,7 @@ describe('StudentsService.listStudents', () => {
                 id,
                 firstName: id,
                 lastName: null,
-                teacher: null,
+                teachers: [],
                 level: null,
               })),
             );

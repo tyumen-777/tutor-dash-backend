@@ -38,24 +38,26 @@ export const studentResponseSchema = z
         description: 'Telegram username without "@".',
         examples: ['anna_smirnova'],
       }),
-    teacher: z
-      .object({
-        id: z.uuid().meta({
-          description: 'Teacher ID.',
-          examples: ['01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b'],
+    teachers: z
+      .array(
+        z.object({
+          id: z.uuid().meta({
+            description: 'Teacher ID.',
+            examples: ['01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b'],
+          }),
+          fullName: z.string().meta({
+            description: 'Full name of the teacher.',
+            examples: ['Иванова Мария Петровна'],
+          }),
+          isActive: z.boolean().meta({
+            description: 'Whether the teacher is active (false = archived).',
+            examples: [true],
+          }),
         }),
-        fullName: z.string().meta({
-          description: 'Full name of the teacher.',
-          examples: ['Иванова Мария Петровна'],
-        }),
-        isActive: z.boolean().meta({
-          description: 'Whether the teacher is active (false = archived).',
-          examples: [true],
-        }),
-      })
-      .nullable()
+      )
       .meta({
-        description: 'Main teacher of the student.',
+        description:
+          'Teachers of the student, by full name. The balance is shared between them.',
       }),
     level: z
       .object({
