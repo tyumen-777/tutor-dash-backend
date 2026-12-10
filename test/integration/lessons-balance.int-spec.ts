@@ -172,9 +172,7 @@ describe('Списание занятий (реальная база)', () => {
       ),
     );
 
-    expect(results.every((result) => result.status === 'fulfilled')).toBe(
-      true,
-    );
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(true);
     expect(await prisma.lesson.count()).toBe(5);
     expect(await lessonsLeft(prisma, student.id)).toBe(0);
     expect(await prisma.lessonDebt.count({ where: { settledAt: null } })).toBe(

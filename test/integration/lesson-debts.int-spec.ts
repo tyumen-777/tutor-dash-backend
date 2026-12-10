@@ -8,7 +8,15 @@ import {
 } from './harness.js';
 
 describe('Занятия в долг (реальная база)', () => {
-  const { prisma, payments, lessons, students, dashboard } = useDatabase();
+  const {
+    prisma,
+    payments,
+    lessons,
+    students,
+    dashboard,
+    periodLocks,
+    payouts,
+  } = useDatabase();
 
   const holdLesson = (
     session: Session,
@@ -116,9 +124,7 @@ describe('Занятия в долг (реальная база)', () => {
       method: 'CASH',
     });
 
-    await expect(
-      payments.cancelPayment(session, payment.id),
-    ).rejects.toThrow();
+    await expect(payments.cancelPayment(session, payment.id)).rejects.toThrow();
     expect((await balance(session, student.id)).lessonsLeft).toBe(1);
   });
 
@@ -241,6 +247,160 @@ describe('Занятия в долг (реальная база)', () => {
     const current = await balance(session, student.id);
     expect(current.lessonsLeft).toBe(1);
     expect(current.debts).toEqual([]);
+    await expectLedgerConsistent(prisma, student.id);
+  });
+
+  it('долг за закрытый месяц гасится, а выручка этого месяца не меняется', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const lesson = await holdLesson(
+      session,
+      { studentId: student.id, teacherId: teacher.id },
+      '2026-11-20',
+    );
+
+    await periodLocks.closePeriod(session, '2026-11');
+
+    const payment = await payments.createPayment(session, {
+      studentId: student.id,
+      amount: 1500,
+      lessonsCount: 1,
+      paidOn: '2026-12-15',
+      method: 'CASH',
+    });
+
+    expect(payment.debtLessonsSettled).toBe(1);
+    expect((await balance(session, student.id)).lessonsLeft).toBe(0);
+    // Само ноябрьское занятие в закрытом месяце по-прежнему не трогается
+    await expect(lessons.cancelLesson(session, lesson.id, {})).rejects.toThrow(
+      'Period 2026-11 is closed',
+    );
+
+    const december = await dashboard.getSummary(session);
+    expect(december.finance?.revenue).toBe('1500.00');
+
+    // Сводка за ноябрь: смотрим «из конца ноября», погашение туда не попало
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+    const november = await dashboard.getSummary(session);
+    expect(november.finance?.revenue).toBe('0.00');
+    expect(november.finance?.teacherPay).toBe('600.00');
+    await expectLedgerConsistent(prisma, student.id);
+  });
+
+  it('отмена и удаление погашенного долгового занятия возвращают его в пакет', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const ids = { studentId: student.id, teacherId: teacher.id };
+    const canceled = await holdLesson(session, ids, '2026-12-08');
+    const deleted = await holdLesson(session, ids, '2026-12-09');
+    const payment = await payments.createPayment(session, {
+      studentId: student.id,
+      amount: 3000,
+      lessonsCount: 3,
+      paidOn: '2026-12-15',
+      method: 'CASH',
+    });
+
+    expect(payment.debtLessonsSettled).toBe(2);
+    expect((await balance(session, student.id)).lessonsLeft).toBe(1);
+
+    await lessons.cancelLesson(session, canceled.id, { reason: 'Заболел' });
+    await lessons.deleteLesson(session, deleted.id, { reason: 'Ошибка' });
+
+    const current = await balance(session, student.id);
+    expect(current.lessonsLeft).toBe(3);
+    expect(current.debts).toEqual([]);
+
+    // Занятия вернулись именно в пакет, которым был погашен долг
+    const subscription = await prisma.studentSubscription.findFirstOrThrow({
+      where: { payments: { some: { id: payment.id } } },
+      select: { lessonsLeft: true, status: true },
+    });
+    expect(subscription).toEqual({ lessonsLeft: 3, status: 'ACTIVE' });
+
+    // Записи о погашении остаются историей, новых долгов не появилось
+    expect(
+      await prisma.lessonDebt.count({ where: { settledAt: { not: null } } }),
+    ).toBe(2);
+    expect(await prisma.lessonDebt.count({ where: { settledAt: null } })).toBe(
+      0,
+    );
+
+    // Отменённые и удалённые занятия не дают выручки
+    const summary = await dashboard.getSummary(session);
+    expect(summary.finance?.revenue).toBe('0.00');
+    await expectLedgerConsistent(prisma, student.id);
+  });
+
+  it('пакет, погасивший долги, нельзя уменьшить ниже погашенного', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const ids = { studentId: student.id, teacherId: teacher.id };
+
+    await holdLesson(session, ids, '2026-12-08');
+    await holdLesson(session, ids, '2026-12-09');
+    const payment = await payments.createPayment(session, {
+      studentId: student.id,
+      amount: 4000,
+      lessonsCount: 4,
+      paidOn: '2026-12-15',
+      method: 'CASH',
+    });
+
+    await expect(
+      payments.updatePayment(session, payment.id, { lessonsCount: 1 }),
+    ).rejects.toThrow('Package already has 2 used lessons');
+
+    // До числа погашенных уменьшить можно
+    await payments.updatePayment(session, payment.id, { lessonsCount: 2 });
+
+    const current = await balance(session, student.id);
+    expect(current.lessonsLeft).toBe(0);
+    expect(current.debts).toEqual([]);
+    await expectLedgerConsistent(prisma, student.id);
+  });
+
+  it('долговое занятие входит в выплату преподавателю до оплаты учеником', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const lesson = await holdLesson(
+      session,
+      { studentId: student.id, teacherId: teacher.id },
+      '2026-12-10',
+    );
+
+    const report = await payouts.getReport(session, {
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
+    expect(report.totals.due).toBe('600.00');
+
+    const payout = await payouts.createPayout(session, {
+      teacherId: teacher.id,
+      from: '2026-12-01',
+      to: '2026-12-31',
+      paidOn: '2026-12-15',
+      method: 'TRANSFER',
+    });
+    expect(payout.amount).toBe('600.00');
+
+    // Выплаченное долговое занятие закрыто от отмены, как обычное
+    await expect(lessons.cancelLesson(session, lesson.id, {})).rejects.toThrow(
+      'Lesson is included in a teacher payout',
+    );
+
+    // Погашение долга выплату не трогает
+    const payment = await payments.createPayment(session, {
+      studentId: student.id,
+      amount: 1000,
+      lessonsCount: 1,
+      paidOn: '2026-12-15',
+      method: 'CASH',
+    });
+    expect(payment.debtLessonsSettled).toBe(1);
+
+    const stored = await prisma.lesson.findUniqueOrThrow({
+      where: { id: lesson.id },
+      select: { payoutExpenseId: true, teacherPay: true },
+    });
+    expect(stored.payoutExpenseId).toBe(payout.id);
+    expect(stored.teacherPay?.toFixed(2)).toBe('600.00');
     await expectLedgerConsistent(prisma, student.id);
   });
 });
