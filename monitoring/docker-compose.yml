@@ -1,0 +1,107 @@
+# Мониторинг EduDash: Prometheus + Grafana. Разворачивается в Dokploy как
+# Compose-сервис (Provider: Raw) в том же проекте, что и бэкенд.
+#
+# Переменные (Dokploy → сервис Monitoring → Environment):
+#   METRICS_TOKEN           — тот же, что у бэкенда
+#   GRAFANA_ADMIN_PASSWORD  — пароль администратора Grafana
+#   GRAFANA_GOOGLE_CLIENT_ID, GRAFANA_GOOGLE_CLIENT_SECRET — OAuth Client
+#                             из Google Cloud (redirect URI
+#                             https://grafana.edudash.org/login/google)
+#   GRAFANA_ADMIN_EMAIL     — единственный Google-аккаунт с доступом
+#
+# Порты наружу не публикуются. Prometheus без домена; Grafana получает
+# домен grafana.edudash.org только после настройки входа через Google.
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.11.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    configs:
+      - source: prometheus_config
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - prometheus_data:/prometheus
+    networks:
+      - dokploy-network
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.edudash.org
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
+      GF_SECURITY_COOKIE_SECURE: 'true'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      # Вход только через Google (2FA — на стороне Google-аккаунта).
+      # Форма логина и пароля выключена; аварийный вход — вернуть 'false'.
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_AUTH_BASIC_ENABLED: 'false'
+      GF_AUTH_GOOGLE_ENABLED: 'true'
+      GF_AUTH_GOOGLE_CLIENT_ID: ${GRAFANA_GOOGLE_CLIENT_ID:?GRAFANA_GOOGLE_CLIENT_ID is required}
+      GF_AUTH_GOOGLE_CLIENT_SECRET: ${GRAFANA_GOOGLE_CLIENT_SECRET:?GRAFANA_GOOGLE_CLIENT_SECRET is required}
+      GF_AUTH_GOOGLE_SCOPES: openid email profile
+      # Пользователь создаётся при первом входе, но только с ролью из
+      # role_attribute_path: чужой email роли не получает, и strict
+      # отказывает ему во входе
+      GF_AUTH_GOOGLE_ALLOW_SIGN_UP: 'true'
+      GF_AUTH_GOOGLE_ROLE_ATTRIBUTE_PATH: "email == '${GRAFANA_ADMIN_EMAIL:?GRAFANA_ADMIN_EMAIL is required}' && 'Admin'"
+      GF_AUTH_GOOGLE_ROLE_ATTRIBUTE_STRICT: 'true'
+    configs:
+      - source: grafana_datasources
+        target: /etc/grafana/provisioning/datasources/prometheus.yml
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - dokploy-network
+
+configs:
+  prometheus_config:
+    content: |
+      global:
+        scrape_interval: 15s
+        scrape_timeout: 10s
+
+      scrape_configs:
+        - job_name: backend
+          metrics_path: /metrics
+          authorization:
+            type: Bearer
+            credentials: ${METRICS_TOKEN:?METRICS_TOKEN is required}
+          static_configs:
+            # App Name бэкенда в Dokploy, порт METRICS_PORT
+            - targets: ['edudash-backend-vaggiz:9464']
+
+        - job_name: prometheus
+          static_configs:
+            - targets: ['localhost:9090']
+
+  grafana_datasources:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+          editable: false
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  dokploy-network:
+    external: true
