@@ -4,7 +4,7 @@ export const createOrganizationOwnerSchema = z
   .object({
     organizationName: z.string().trim().min(1).meta({
       description: 'Display name of the organization.',
-      example: 'Tutor Dash Academy',
+      example: 'EduDash Academy',
     }),
     organizationSlug: z
       .string()
@@ -15,7 +15,7 @@ export const createOrganizationOwnerSchema = z
       .optional()
       .meta({
         description: 'URL-safe organization slug.',
-        example: 'tutor-dash-academy',
+        example: 'edudash-academy',
       }),
     ownerEmail: z
       .string()

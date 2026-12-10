@@ -5,7 +5,7 @@ import { isTimezone } from '../../shared/timezone.js';
 
 export const organizationNameSchema = z.string().trim().min(1).max(100).meta({
   description: 'Display name of the organization.',
-  example: 'Tutor Dash Academy',
+  example: 'EduDash Academy',
 });
 
 export const organizationTimezoneSchema = z

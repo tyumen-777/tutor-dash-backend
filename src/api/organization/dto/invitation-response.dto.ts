@@ -8,11 +8,11 @@ export const organizationSummarySchema = z
     }),
     name: z.string().meta({
       description: 'Display name of the organization.',
-      examples: ['Tutor Dash Academy'],
+      examples: ['EduDash Academy'],
     }),
     slug: z.string().meta({
       description: 'URL-safe organization slug.',
-      examples: ['tutor-dash-academy'],
+      examples: ['edudash-academy'],
     }),
   })
   .meta({

@@ -3,8 +3,8 @@ import { createSchema } from 'zod-openapi';
 
 export function getSwaggerConfig() {
   return new DocumentBuilder()
-    .setTitle('Tutor Dash API')
-    .setDescription('API documentation for Tutor Dash')
+    .setTitle('EduDash API')
+    .setDescription('API documentation for EduDash')
     .setVersion('1.0')
     .build();
 }
