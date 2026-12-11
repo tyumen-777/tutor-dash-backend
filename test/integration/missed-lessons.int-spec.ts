@@ -27,10 +27,10 @@ describe('Пропущенные занятия (реальная база)', ()
       method: 'CASH',
     });
 
-  it('пропуск списывает занятие целиком, преподавателю 2/3 ставки вверх до 10', async () => {
+  it('пропуск списывает занятие целиком, преподавателю 2/3 ставки вверх до 5', async () => {
     const { session, organization, student } =
       await createSchoolWithStudent(prisma);
-    // 1000 ₽/ч: 2/3 = 666,67 → 670 ₽
+    // 1000 ₽/ч: 2/3 = 666,67 → 670 ₽ (вверх до 5)
     const teacher = await createTeacher(prisma, organization.id, 1000);
     await buyPackage(session, student.id);
 

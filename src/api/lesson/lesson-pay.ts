@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client.js';
 
-// Неполный час и пропуск считаются пропорционально ставке и округляются вверх до 10
-const PAY_ROUNDING_STEP = 10;
+// Неполный час и пропуск считаются пропорционально ставке и округляются вверх до 5
+const PAY_ROUNDING_STEP = 5;
 
 /** Доля ставки за занятие, пропущенное учеником: numerator/denominator. */
 export type PayShare = { numerator: number; denominator: number };

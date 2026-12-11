@@ -72,7 +72,7 @@ export const missedLessonPayShareSchema = z
   .meta({
     id: 'MissedLessonPayShare',
     description:
-      'Share of the hourly rate paid to the teacher for a lesson the student missed: numerator/denominator (2/3, 1/2, 67/100; 0/1 — unpaid, 1/1 — full rate). Rounded up to 10. The student is always charged one lesson. Lessons already marked missed keep their share.',
+      'Share of the hourly rate paid to the teacher for a lesson the student missed: numerator/denominator (2/3, 1/2, 67/100; 0/1 — unpaid, 1/1 — full rate). Rounded up to 5. The student is always charged one lesson. Lessons already marked missed keep their share.',
     example: { numerator: 2, denominator: 3 },
   });
 
