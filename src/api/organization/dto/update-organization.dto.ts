@@ -49,6 +49,33 @@ export const lessonDurationsSchema = z
     example: [45, 60],
   });
 
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+
+export const missedLessonPayShareSchema = z
+  .object({
+    numerator: z.number().int().min(0).max(100),
+    denominator: z.number().int().min(1).max(100),
+  })
+  .strict()
+  .refine((share) => share.numerator <= share.denominator, {
+    message: 'Share cannot exceed the full rate',
+  })
+  // Храним несократимую дробь: 4/6 → 2/3, 0/5 → 0/1, 3/3 → 1/1
+  .transform((share) => {
+    const divisor = gcd(share.numerator, share.denominator);
+
+    return {
+      numerator: share.numerator / divisor,
+      denominator: share.denominator / divisor,
+    };
+  })
+  .meta({
+    id: 'MissedLessonPayShare',
+    description:
+      'Share of the hourly rate paid to the teacher for a lesson the student missed: numerator/denominator (2/3, 1/2, 67/100; 0/1 — unpaid, 1/1 — full rate). Rounded up to 10. The student is always charged one lesson. Lessons already marked missed keep their share.',
+    example: { numerator: 2, denominator: 3 },
+  });
+
 // Валюта и slug не меняются: валюта записана в каждой оплате и расходе
 export const updateOrganizationSchema = z
   .object({
@@ -65,6 +92,7 @@ export const updateOrganizationSchema = z
         'Duration preselected in the lesson form; must be one of lessonDurations.',
       example: 60,
     }),
+    missedLessonPayShare: missedLessonPayShareSchema.optional(),
   })
   .strict()
   .refine((dto) => Object.values(dto).some((value) => value !== undefined), {

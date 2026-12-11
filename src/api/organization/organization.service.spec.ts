@@ -16,6 +16,8 @@ const settings = {
   notifyLessonCompleted: true,
   lessonDurations: [45, 60],
   defaultLessonDuration: 60,
+  missedLessonPayNumerator: 2,
+  missedLessonPayDenominator: 3,
 };
 
 function createPrisma() {
@@ -89,5 +91,40 @@ describe('OrganizationService lesson durations', () => {
     await service.updateOrganization(session, { name: 'New name' });
 
     expect(prisma.tx.organization.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+});
+
+describe('OrganizationService missed lesson pay share', () => {
+  let prisma: ReturnType<typeof createPrisma>;
+  let service: OrganizationService;
+
+  beforeEach(() => {
+    prisma = createPrisma();
+    service = new OrganizationService(prisma as unknown as PrismaService);
+  });
+
+  it('returns the share as a fraction', async () => {
+    const response = await service.getOrganization(session);
+
+    expect(response.missedLessonPayShare).toEqual({
+      numerator: 2,
+      denominator: 3,
+    });
+    expect(response).not.toHaveProperty('missedLessonPayNumerator');
+  });
+
+  it('saves the share into both columns', async () => {
+    await service.updateOrganization(session, {
+      missedLessonPayShare: { numerator: 1, denominator: 2 },
+    });
+
+    expect(prisma.tx.organization.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          missedLessonPayNumerator: 1,
+          missedLessonPayDenominator: 2,
+        }),
+      }),
+    );
   });
 });

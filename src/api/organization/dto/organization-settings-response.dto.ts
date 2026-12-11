@@ -48,6 +48,21 @@ export const organizationSettingsResponseSchema = z
         description: 'Duration preselected in the lesson form.',
         examples: [60],
       }),
+    missedLessonPayShare: z
+      .object({
+        numerator: z
+          .number()
+          .int()
+          .meta({ examples: [2] }),
+        denominator: z
+          .number()
+          .int()
+          .meta({ examples: [3] }),
+      })
+      .meta({
+        description:
+          'Share of the hourly rate paid to the teacher for a lesson the student missed; the student is charged one lesson.',
+      }),
     supportedLessonDurations: z.array(z.number().int()).meta({
       description: 'All durations a school can enable.',
       examples: [[30, 45, 60, 90]],

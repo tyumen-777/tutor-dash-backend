@@ -157,6 +157,10 @@ export const dashboardSummaryResponseSchema = z
     lessons: z.object({
       todayCount: count('Lessons today, not canceled or rescheduled.', 12),
       completedCount: count('Completed lessons this month.', 240),
+      missedCount: count(
+        'Completed lessons this month the student missed without warning (included in completedCount).',
+        3,
+      ),
       canceledCount: count('Canceled lessons this month.', 6),
       teacherPayTotal: money(
         'Teacher pay for completed lessons this month.',

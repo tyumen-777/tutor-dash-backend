@@ -36,3 +36,29 @@ describe('calculateTeacherPay', () => {
     ).toBe(expected);
   });
 });
+
+describe('calculateTeacherPay for a missed lesson', () => {
+  const pay = (rate: string, minutes: number, n: number, d: number) =>
+    calculateTeacherPay(new Prisma.Decimal(rate), minutes, {
+      numerator: n,
+      denominator: d,
+    }).toFixed(2);
+
+  it.each([
+    ['1500', 60, 2, 3, '1000.00'],
+    ['250', 60, 2, 3, '170.00'],
+    ['1000', 60, 2, 3, '670.00'],
+    ['1000', 45, 2, 3, '500.00'],
+    ['1050', 45, 2, 3, '530.00'],
+    ['1000', 90, 1, 2, '750.00'],
+    ['1111', 60, 1, 1, '1120.00'],
+    ['1000', 60, 0, 1, '0.00'],
+    ['1000', 60, 67, 100, '670.00'],
+    ['1500', 60, 67, 100, '1010.00'],
+  ])(
+    'pays %s × %i min × %i/%i rounded up to 10',
+    (rate, minutes, n, d, expected) => {
+      expect(pay(rate, minutes, n, d)).toBe(expected);
+    },
+  );
+});

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  lessonAttendanceSchema,
   lessonDurationSchema,
   lessonHomeworkSchema,
   lessonStartsAtSchema,
@@ -13,6 +14,8 @@ export const updateLessonSchema = z
     teacherId: lessonTeacherIdSchema.optional(),
     startsAt: lessonStartsAtSchema.optional(),
     durationMin: lessonDurationSchema.optional(),
+    // Смена отметки пересчитывает начисление; только менеджер
+    attendance: lessonAttendanceSchema.optional(),
     // Пустая строка очищает тему
     topic: lessonTopicSchema.optional().meta({
       description: 'Lesson topic; an empty string clears it.',

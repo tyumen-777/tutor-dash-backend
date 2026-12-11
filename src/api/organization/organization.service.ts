@@ -23,6 +23,8 @@ const organizationSettingsSelect = {
   notifyLessonCompleted: true,
   lessonDurations: true,
   defaultLessonDuration: true,
+  missedLessonPayNumerator: true,
+  missedLessonPayDenominator: true,
 } as const;
 
 @Injectable()
@@ -77,6 +79,8 @@ export class OrganizationService {
           notifyLessonCompleted: dto.notifyLessonCompleted,
           lessonDurations: dto.lessonDurations,
           defaultLessonDuration: dto.defaultLessonDuration,
+          missedLessonPayNumerator: dto.missedLessonPayShare?.numerator,
+          missedLessonPayDenominator: dto.missedLessonPayShare?.denominator,
         },
         select: organizationSettingsSelect,
       });
@@ -115,8 +119,18 @@ export class OrganizationService {
       select: typeof organizationSettingsSelect;
     }>,
   ): OrganizationSettingsResponseDto {
+    const {
+      missedLessonPayNumerator,
+      missedLessonPayDenominator,
+      ...settings
+    } = organization;
+
     return {
-      ...organization,
+      ...settings,
+      missedLessonPayShare: {
+        numerator: missedLessonPayNumerator,
+        denominator: missedLessonPayDenominator,
+      },
       supportedLessonDurations: [...SUPPORTED_LESSON_DURATIONS],
     };
   }

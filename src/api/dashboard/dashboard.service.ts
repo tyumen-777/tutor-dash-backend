@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 
 import { Prisma } from '../../generated/prisma/client.js';
 import {
+  AttendanceStatus,
   ExpenseStatus,
   LessonStatus,
   PaymentStatus,
@@ -292,7 +293,7 @@ export class DashboardService {
     today: string,
     timezone: string,
   ) {
-    const [completed, canceledCount, todayCount] =
+    const [completed, canceledCount, todayCount, missedCount] =
       await this.prisma.$transaction([
         this.prisma.lesson.aggregate({
           where: {
@@ -317,11 +318,21 @@ export class DashboardService {
             startsAt: this.dayRange(today, timezone),
           },
         }),
+        // Пропуски входят в проведённые: занятие списано и начислено
+        this.prisma.lesson.count({
+          where: {
+            organizationId,
+            status: LessonStatus.COMPLETED,
+            startsAt: monthLessons,
+            participants: { some: { attendance: AttendanceStatus.MISSED } },
+          },
+        }),
       ]);
 
     return {
       todayCount,
       completedCount: completed._count._all,
+      missedCount,
       canceledCount,
       teacherPayTotal: (
         completed._sum.teacherPay ?? new Prisma.Decimal(0)

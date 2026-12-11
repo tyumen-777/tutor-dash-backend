@@ -32,7 +32,7 @@ import type {
 } from './dto/lesson-response.dto.js';
 import { enqueueLessonHeldNotifications } from '../telegram/student-notifications.js';
 import { teacherEarliestLessonStart } from './lesson-backdate.js';
-import { calculateTeacherPay } from './lesson-pay.js';
+import { calculateTeacherPay, type PayShare } from './lesson-pay.js';
 
 type OrganizationSession = {
   user: { id: string };
@@ -43,6 +43,7 @@ const lessonInclude = {
   teacher: { select: { id: true, fullName: true } },
   participants: {
     select: {
+      attendance: true,
       student: { select: { id: true, firstName: true, lastName: true } },
     },
     take: 1,
@@ -107,30 +108,45 @@ export class LessonsService {
     };
     where.status = query.status ?? { not: LessonStatus.DELETED };
 
-    const [lessons, total, completedSummary, canceledCount, deletedCount] =
-      await this.prisma.$transaction([
-        this.prisma.lesson.findMany({
-          where,
-          orderBy: [
-            { startsAt: 'desc' },
-            { createdAt: 'desc' },
-            { id: 'desc' },
+    const [
+      lessons,
+      total,
+      completedSummary,
+      canceledCount,
+      deletedCount,
+      missedCount,
+    ] = await this.prisma.$transaction([
+      this.prisma.lesson.findMany({
+        where,
+        orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: query.limit,
+        skip: query.offset,
+        include: lessonInclude,
+      }),
+      this.prisma.lesson.count({ where }),
+      this.prisma.lesson.aggregate({
+        where: { AND: [where, { status: LessonStatus.COMPLETED }] },
+        _sum: { teacherPay: true },
+        _count: { _all: true },
+      }),
+      this.prisma.lesson.count({
+        where: { AND: [where, { status: LessonStatus.CANCELED }] },
+      }),
+      this.prisma.lesson.count({ where: deletedWhere }),
+      this.prisma.lesson.count({
+        where: {
+          AND: [
+            where,
+            {
+              status: LessonStatus.COMPLETED,
+              participants: {
+                some: { attendance: AttendanceStatus.MISSED },
+              },
+            },
           ],
-          take: query.limit,
-          skip: query.offset,
-          include: lessonInclude,
-        }),
-        this.prisma.lesson.count({ where }),
-        this.prisma.lesson.aggregate({
-          where: { AND: [where, { status: LessonStatus.COMPLETED }] },
-          _sum: { teacherPay: true },
-          _count: { _all: true },
-        }),
-        this.prisma.lesson.count({
-          where: { AND: [where, { status: LessonStatus.CANCELED }] },
-        }),
-        this.prisma.lesson.count({ where: deletedWhere }),
-      ]);
+        },
+      }),
+    ]);
 
     return {
       items: lessons.map((lesson) => this.toLessonResponse(lesson)),
@@ -142,6 +158,7 @@ export class LessonsService {
         teacherPayTotal: (
           completedSummary._sum.teacherPay ?? new Prisma.Decimal(0)
         ).toFixed(2),
+        missedCount,
         canceledCount,
         deletedCount,
       },
@@ -217,13 +234,24 @@ export class LessonsService {
       throw new BadRequestException('Teacher is archived');
     }
 
-    const { timezone, lessonDurations } =
-      await this.prisma.organization.findUniqueOrThrow({
-        where: { id: organizationId },
-        select: { timezone: true, lessonDurations: true },
-      });
+    const organization = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: {
+        timezone: true,
+        lessonDurations: true,
+        missedLessonPayNumerator: true,
+        missedLessonPayDenominator: true,
+      },
+    });
+    const { timezone } = organization;
 
-    this.assertDurationEnabled(dto.durationMin, lessonDurations);
+    this.assertDurationEnabled(dto.durationMin, organization.lessonDurations);
+
+    const missed = dto.attendance === AttendanceStatus.MISSED;
+    // Доля фиксируется в занятии: смена настройки школы не трогает прошлое
+    const missedPayShare: PayShare | null = missed
+      ? this.organizationMissedShare(organization)
+      : null;
 
     if (scope) {
       if (startsAt < teacherEarliestLessonStart(timezone)) {
@@ -257,13 +285,18 @@ export class LessonsService {
             teacherPay: calculateTeacherPay(
               teacher.hourlyRate,
               dto.durationMin,
+              missedPayShare,
             ),
+            missedPayNumerator: missedPayShare?.numerator ?? null,
+            missedPayDenominator: missedPayShare?.denominator ?? null,
             completedAt: new Date(),
             participants: {
               create: {
                 organizationId,
                 studentId: dto.studentId,
-                attendance: AttendanceStatus.ATTENDED,
+                attendance: missed
+                  ? AttendanceStatus.MISSED
+                  : AttendanceStatus.ATTENDED,
               },
             },
           },
@@ -301,7 +334,7 @@ export class LessonsService {
           tx,
           organizationId,
           dto.studentId,
-          held,
+          { ...held, missed },
         );
 
         return held;
@@ -357,18 +390,24 @@ export class LessonsService {
 
     const teacherChanged =
       dto.teacherId !== undefined && dto.teacherId !== lesson.teacherId;
+    const currentAttendance = lesson.participants[0]?.attendance;
+    const attendanceChanged =
+      dto.attendance !== undefined &&
+      currentAttendance !== undefined &&
+      dto.attendance !== currentAttendance;
     const timeChanged =
       startsAt.getTime() !== lesson.startsAt.getTime() ||
       startsAt.getTime() + durationMin * MINUTE_MS !== lesson.endsAt.getTime();
 
     // Время, длительность и преподавателя меняет только менеджер:
     // от них зависят начисление и списание
-    if (scope && (teacherChanged || timeChanged)) {
+    if (scope && (teacherChanged || timeChanged || attendanceChanged)) {
       throw new ForbiddenException('Teachers can edit only topic and homework');
     }
 
     // У выплаченного занятия можно править только тему и домашнее задание
-    const changesPay = teacherChanged || !lesson.teacherRate || timeChanged;
+    const changesPay =
+      teacherChanged || !lesson.teacherRate || timeChanged || attendanceChanged;
 
     if (changesPay && lesson.payoutExpenseId) {
       throw this.paidOutException();
@@ -394,12 +433,31 @@ export class LessonsService {
       teacherRate = teacher.hourlyRate;
     }
 
+    // Доля за пропуск: прежняя, если отметка не менялась; при новой
+    // отметке «пропущено» — текущая настройка школы
+    let missedPayShare: PayShare | null = this.lessonMissedShare(lesson);
+
+    if (attendanceChanged) {
+      missedPayShare =
+        dto.attendance === AttendanceStatus.MISSED
+          ? this.organizationMissedShare(
+              await this.prisma.organization.findUniqueOrThrow({
+                where: { id: organizationId },
+                select: {
+                  missedLessonPayNumerator: true,
+                  missedLessonPayDenominator: true,
+                },
+              }),
+            )
+          : null;
+    }
+
     let updated: LessonWithRelations;
 
     try {
       updated = await this.prisma.$transaction(async (tx) => {
         // Тему и домашнее задание можно править и в закрытом месяце
-        if (teacherChanged || timeChanged) {
+        if (teacherChanged || timeChanged || attendanceChanged) {
           await assertPeriodsOpen(tx, organizationId, [
             lesson.startsAt,
             startsAt,
@@ -419,7 +477,13 @@ export class LessonsService {
             startsAt,
             endsAt: new Date(startsAt.getTime() + durationMin * MINUTE_MS),
             teacherRate,
-            teacherPay: calculateTeacherPay(teacherRate, durationMin),
+            teacherPay: calculateTeacherPay(
+              teacherRate,
+              durationMin,
+              missedPayShare,
+            ),
+            missedPayNumerator: missedPayShare?.numerator ?? null,
+            missedPayDenominator: missedPayShare?.denominator ?? null,
             topic: dto.topic === undefined ? undefined : dto.topic || null,
             homework:
               dto.homework === undefined ? undefined : dto.homework || null,
@@ -430,6 +494,13 @@ export class LessonsService {
           throw new ConflictException(
             'Only held lessons not included in a payout can be edited',
           );
+        }
+
+        if (attendanceChanged && dto.attendance) {
+          await tx.lessonParticipant.updateMany({
+            where: { lessonId: id },
+            data: { attendance: dto.attendance },
+          });
         }
 
         return tx.lesson.findUniqueOrThrow({
@@ -776,6 +847,41 @@ export class LessonsService {
     return organizationId;
   }
 
+  private organizationMissedShare(organization: {
+    missedLessonPayNumerator: number;
+    missedLessonPayDenominator: number;
+  }): PayShare {
+    return {
+      numerator: organization.missedLessonPayNumerator,
+      denominator: organization.missedLessonPayDenominator,
+    };
+  }
+
+  private lessonMissedShare(lesson: {
+    missedPayNumerator: number | null;
+    missedPayDenominator: number | null;
+  }): PayShare | null {
+    if (lesson.missedPayNumerator === null || !lesson.missedPayDenominator) {
+      return null;
+    }
+
+    return {
+      numerator: lesson.missedPayNumerator,
+      denominator: lesson.missedPayDenominator,
+    };
+  }
+
+  private toAttendance(
+    attendance: AttendanceStatus | undefined,
+  ): LessonResponseDto['attendance'] {
+    if (attendance === AttendanceStatus.MISSED) {
+      return 'MISSED';
+    }
+
+    // PLANNED появится с расписанием; сейчас внесённое занятие — проведённое
+    return attendance ? 'ATTENDED' : null;
+  }
+
   private toLessonResponse(lesson: LessonWithRelations): LessonResponseDto {
     return {
       id: lesson.id,
@@ -788,6 +894,8 @@ export class LessonsService {
       teacher: lesson.teacher,
       teacherRate: lesson.teacherRate?.toFixed(2) ?? null,
       teacherPay: lesson.teacherPay?.toFixed(2) ?? null,
+      attendance: this.toAttendance(lesson.participants[0]?.attendance),
+      missedPayShare: this.lessonMissedShare(lesson),
       payoutExpenseId: lesson.payoutExpenseId,
       currency: lesson.organization.currency,
       topic: lesson.topic,

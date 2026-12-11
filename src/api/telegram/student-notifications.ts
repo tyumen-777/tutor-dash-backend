@@ -14,10 +14,13 @@ import {
 type HeldLesson = {
   startsAt: Date;
   teacher: { fullName: string };
+  // Ученик пропустил занятие; списание то же, текст другой
+  missed?: boolean;
 };
 
 /**
- * Ставит в очередь уведомления ученику после проведённого занятия, которое
+ * Ставит в очередь уведомления ученику после проведённого (или пропущенного
+ * без предупреждения) занятия, которое
  * списало одно занятие с абонемента. Вызывается в той же транзакции.
  *
  * - Включено «о проведённом занятии» — одно сообщение с остатком; при
@@ -76,6 +79,7 @@ export async function enqueueLessonHeldNotifications(
       teacherName: lesson.teacher.fullName,
       lessonsLeft,
       lowBalance: isLowBalance(threshold, lessonsLeft),
+      missed: lesson.missed,
     });
   } else if (crossedLowBalance(threshold, lessonsLeft + 1, lessonsLeft)) {
     type = NotificationType.LOW_BALANCE;

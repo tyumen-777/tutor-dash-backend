@@ -187,6 +187,9 @@ describe('LessonsService for a teacher', () => {
         endsAt: new Date(startsAt.getTime() + 60 * 60_000),
         teacherRate: new Prisma.Decimal(1000),
         payoutExpenseId: null,
+        missedPayNumerator: null,
+        missedPayDenominator: null,
+        participants: [{ attendance: 'ATTENDED' }],
       });
     });
 
@@ -195,6 +198,12 @@ describe('LessonsService for a teacher', () => {
         service.updateLesson(session, 'lesson-1', {
           startsAt: '2026-11-10T11:00:00.000Z',
         }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('forbids changing the attendance', async () => {
+      await expect(
+        service.updateLesson(session, 'lesson-1', { attendance: 'MISSED' }),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
@@ -239,6 +248,9 @@ describe('LessonsService for a teacher', () => {
         endsAt: new Date(startsAt.getTime() + 30 * 60_000),
         teacherRate: new Prisma.Decimal(1000),
         payoutExpenseId: null,
+        missedPayNumerator: null,
+        missedPayDenominator: null,
+        participants: [{ attendance: 'ATTENDED' }],
       });
       prisma.$transaction.mockResolvedValue({ edited: true });
       vi.spyOn(

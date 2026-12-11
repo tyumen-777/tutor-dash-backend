@@ -31,6 +31,13 @@ export const lessonHomeworkSchema = z.string().trim().max(2000).meta({
   example: 'Workbook p. 12, ex. 3',
 });
 
+export const lessonAttendanceSchema = z.enum(['ATTENDED', 'MISSED']).meta({
+  id: 'LessonAttendance',
+  description:
+    'ATTENDED — the student attended; MISSED — the student missed the lesson without warning: one lesson is still deducted and the teacher gets the school share of the rate.',
+  example: 'ATTENDED',
+});
+
 export const createLessonSchema = z
   .object({
     studentId: z.uuid().meta({
@@ -42,6 +49,8 @@ export const createLessonSchema = z
     durationMin: lessonDurationSchema,
     topic: optionalText(lessonTopicSchema),
     homework: optionalText(lessonHomeworkSchema),
+    // Без отметки занятие считается проведённым
+    attendance: lessonAttendanceSchema.optional(),
   })
   .strict()
   .meta({

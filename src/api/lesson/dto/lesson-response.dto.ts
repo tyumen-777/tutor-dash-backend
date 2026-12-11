@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { lessonAttendanceSchema } from './create-lesson.dto.js';
 import { lessonStatusSchema } from './list-lessons-query.dto.js';
 
 export const lessonResponseSchema = z
@@ -70,6 +71,27 @@ export const lessonResponseSchema = z
         description:
           'Amount credited to the teacher for the lesson, as a decimal string.',
         examples: ['790.00'],
+      }),
+    attendance: lessonAttendanceSchema.nullable().meta({
+      description:
+        'Whether the student attended or missed the lesson; null for lessons without a student.',
+      examples: ['MISSED'],
+    }),
+    missedPayShare: z
+      .object({
+        numerator: z
+          .number()
+          .int()
+          .meta({ examples: [2] }),
+        denominator: z
+          .number()
+          .int()
+          .meta({ examples: [3] }),
+      })
+      .nullable()
+      .meta({
+        description:
+          'Share of the rate paid to the teacher for a missed lesson, fixed when it was marked missed; null when paid in full.',
       }),
     payoutExpenseId: z.uuid().nullable().meta({
       description:
@@ -177,6 +199,14 @@ export const lessonListResponseSchema = z
             'Sum credited to teachers for held lessons matching the filters, as a decimal string.',
           examples: ['21600.00'],
         }),
+        missedCount: z
+          .number()
+          .int()
+          .meta({
+            description:
+              'Held lessons matching the filters that the student missed.',
+            examples: [3],
+          }),
         canceledCount: z
           .number()
           .int()

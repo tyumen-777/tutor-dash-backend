@@ -91,26 +91,31 @@ model verification {
 }
 
 model organization {
-  id                    String   @id
-  name                  String
-  slug                  String   @unique
-  logo                  String?
-  metadata              Json?
+  id                         String   @id
+  name                       String
+  slug                       String   @unique
+  logo                       String?
+  metadata                   Json?
   // IANA timezone школы: в нём задаются шаблоны расписания
-  timezone              String   @default("Europe/Moscow")
-  currency              String   @default("RUB") @db.Char(3)
+  timezone                   String   @default("Europe/Moscow")
+  currency                   String   @default("RUB") @db.Char(3)
   // Уведомить ученика в Telegram, когда оплаченных занятий осталось столько;
   // null — уведомление выключено
-  lowBalanceNotifyAt    Int?     @default(1)
+  lowBalanceNotifyAt         Int?     @default(1)
   // Сообщать ученику в Telegram о каждом проведённом занятии с остатком
-  notifyLessonCompleted Boolean  @default(true)
+  notifyLessonCompleted      Boolean  @default(true)
   // Длительности занятий (минуты), из которых выбирают при внесении урока;
   // подмножество SUPPORTED_LESSON_DURATIONS
-  lessonDurations       Int[]    @default([45, 60])
+  lessonDurations            Int[]    @default([45, 60])
   // Длительность, подставляемая в форму урока; входит в lessonDurations
-  defaultLessonDuration Int      @default(60)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  defaultLessonDuration      Int      @default(60)
+  // Доля ставки преподавателя за занятие, пропущенное учеником:
+  // numerator/denominator (2/3 по умолчанию; 0/1 — не оплачивается).
+  // Дробь, а не процент: 2/3 от 1500 ₽ — ровно 1000 ₽
+  missedLessonPayNumerator   Int      @default(2)
+  missedLessonPayDenominator Int      @default(3)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
 
   members            member[]
   invitations        invitation[]
@@ -654,33 +659,37 @@ model ScheduleRule {
 }
 
 model Lesson {
-  id                String       @id @default(uuid(7)) @db.Uuid
-  organizationId    String
-  teacherId         String       @db.Uuid
-  scheduleRuleId    String?      @db.Uuid // null = разовое занятие
-  startsAt          DateTime     @db.Timestamptz
-  endsAt            DateTime     @db.Timestamptz
-  status            LessonStatus @default(SCHEDULED)
-  cancelReason      String?
+  id                   String       @id @default(uuid(7)) @db.Uuid
+  organizationId       String
+  teacherId            String       @db.Uuid
+  scheduleRuleId       String?      @db.Uuid // null = разовое занятие
+  startsAt             DateTime     @db.Timestamptz
+  endsAt               DateTime     @db.Timestamptz
+  status               LessonStatus @default(SCHEDULED)
+  cancelReason         String?
   // Занятие, с которого перенесено это (у исходного статус RESCHEDULED)
-  rescheduledFromId String?      @unique @db.Uuid
+  rescheduledFromId    String?      @unique @db.Uuid
   // Ссылка на конкретное занятие; null = Teacher.meetingUrl
-  meetingUrl        String?
-  topic             String?
-  homework          String?
+  meetingUrl           String?
+  topic                String?
+  homework             String?
   // Ставка преподавателя за час, зафиксированная при проведении занятия
-  teacherRate       Decimal?     @db.Decimal(12, 2)
+  teacherRate          Decimal?     @db.Decimal(12, 2)
   // Сумма к выплате преподавателю за занятие (ставка × длительность)
-  teacherPay        Decimal?     @db.Decimal(12, 2)
-  completedAt       DateTime?    @db.Timestamptz
+  teacherPay           Decimal?     @db.Decimal(12, 2)
+  // Доля ставки за пропуск, зафиксированная при отметке «пропущено»;
+  // null — занятие проведено и оплачивается полностью
+  missedPayNumerator   Int?
+  missedPayDenominator Int?
+  completedAt          DateTime?    @db.Timestamptz
   // Удаление ошибочно внесённого занятия: кто, когда и почему
-  deleteReason      String?
-  deletedAt         DateTime?    @db.Timestamptz
-  deletedByUserId   String?
+  deleteReason         String?
+  deletedAt            DateTime?    @db.Timestamptz
+  deletedByUserId      String?
   // Выплата преподавателю (расход SALARY), в которую вошло занятие
-  payoutExpenseId   String?      @db.Uuid
-  createdAt         DateTime     @default(now()) @db.Timestamptz
-  updatedAt         DateTime     @updatedAt @db.Timestamptz
+  payoutExpenseId      String?      @db.Uuid
+  createdAt            DateTime     @default(now()) @db.Timestamptz
+  updatedAt            DateTime     @updatedAt @db.Timestamptz
 
   organization    organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   deletedBy       user?               @relation(fields: [deletedByUserId], references: [id], onDelete: SetNull)

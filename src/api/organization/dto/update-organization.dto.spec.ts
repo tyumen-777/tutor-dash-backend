@@ -69,3 +69,41 @@ describe('updateOrganizationSchema lessonDurations', () => {
     expect(updateOrganizationSchema.safeParse(body).success).toBe(false);
   });
 });
+
+describe('updateOrganizationSchema missedLessonPayShare', () => {
+  it.each([
+    [
+      { numerator: 4, denominator: 6 },
+      { numerator: 2, denominator: 3 },
+    ],
+    [
+      { numerator: 0, denominator: 5 },
+      { numerator: 0, denominator: 1 },
+    ],
+    [
+      { numerator: 3, denominator: 3 },
+      { numerator: 1, denominator: 1 },
+    ],
+    [
+      { numerator: 67, denominator: 100 },
+      { numerator: 67, denominator: 100 },
+    ],
+  ])('reduces %o to %o', (input, expected) => {
+    expect(
+      updateOrganizationSchema.parse({ missedLessonPayShare: input }),
+    ).toEqual({ missedLessonPayShare: expected });
+  });
+
+  it.each([
+    ['more than the full rate', { numerator: 4, denominator: 3 }],
+    ['a zero denominator', { numerator: 0, denominator: 0 }],
+    ['a negative numerator', { numerator: -1, denominator: 3 }],
+    ['a fractional numerator', { numerator: 1.5, denominator: 3 }],
+    ['a denominator above 100', { numerator: 1, denominator: 101 }],
+  ])('rejects %s', (_, share) => {
+    expect(
+      updateOrganizationSchema.safeParse({ missedLessonPayShare: share })
+        .success,
+    ).toBe(false);
+  });
+});

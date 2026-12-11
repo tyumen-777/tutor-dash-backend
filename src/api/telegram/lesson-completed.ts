@@ -19,13 +19,20 @@ export function buildLessonCompletedText(params: {
   teacherName: string;
   lessonsLeft: number;
   lowBalance: boolean;
+  // Ученик пропустил занятие без предупреждения: оно всё равно списано
+  missed?: boolean;
 }): string {
   return [
-    `✅ Занятие проведено — «${params.schoolName}»`,
+    params.missed
+      ? `⚠️ Занятие пропущено — «${params.schoolName}»`
+      : `✅ Занятие проведено — «${params.schoolName}»`,
     '',
     `Ученик: ${params.firstName}`,
     `Дата: ${formatLessonDate(params.startsAt, params.timezone)}`,
     `Преподаватель: ${params.teacherName}`,
+    ...(params.missed
+      ? ['', 'Занятие пропущено без предупреждения и списано с абонемента.']
+      : []),
     '',
     ...(params.lowBalance
       ? buildLowBalanceLines(params.lessonsLeft)

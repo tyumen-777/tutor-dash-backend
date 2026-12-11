@@ -59,4 +59,13 @@ describe('buildLessonCompletedText', () => {
 
     expect(text).toContain('❗️❗️❗️ Оплаченные занятия закончились.');
   });
+
+  it('reports a missed lesson that was still deducted', () => {
+    const text = buildLessonCompletedText({ ...base, missed: true });
+
+    expect(text).toContain('⚠️ Занятие пропущено — «englishbooster»');
+    expect(text).toContain('списано с абонемента');
+    expect(text).toContain('Остаток: 4 занятия.');
+    expect(text).not.toContain('✅');
+  });
 });
