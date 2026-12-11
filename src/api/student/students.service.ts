@@ -221,22 +221,41 @@ export class StudentsService {
     const scope = await this.getScope(organizationId, session);
     await this.findStudent(organizationId, id, undefined, scope);
 
-    const [packages, lastPayment, debts] = await this.prisma.$transaction([
-      this.prisma.studentSubscription.aggregate({
-        where: { studentId: id, status: { not: SubscriptionStatus.CANCELED } },
-        _sum: { lessonsTotal: true, lessonsLeft: true },
-      }),
-      this.prisma.payment.findFirst({
-        where: { studentId: id, status: PaymentStatus.COMPLETED },
-        orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
-        select: { paidAt: true },
-      }),
-      this.prisma.lessonDebt.findMany({
-        where: { studentId: id, settledAt: null },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { lessonId: true, lesson: { select: { startsAt: true } } },
-      }),
-    ]);
+    const [packages, lastPayment, debts, nextPackage] =
+      await this.prisma.$transaction([
+        this.prisma.studentSubscription.aggregate({
+          where: {
+            studentId: id,
+            status: { not: SubscriptionStatus.CANCELED },
+          },
+          _sum: { lessonsTotal: true, lessonsLeft: true },
+        }),
+        this.prisma.payment.findFirst({
+          where: { studentId: id, status: PaymentStatus.COMPLETED },
+          orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+          select: { paidAt: true },
+        }),
+        this.prisma.lessonDebt.findMany({
+          where: { studentId: id, settledAt: null },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { lessonId: true, lesson: { select: { startsAt: true } } },
+        }),
+        // Пакет, с которого спишется следующее занятие (тот же порядок, что
+        // в LessonsService.deductLesson)
+        this.prisma.studentSubscription.findFirst({
+          where: {
+            studentId: id,
+            status: SubscriptionStatus.ACTIVE,
+            lessonsLeft: { gt: 0 },
+          },
+          orderBy: [
+            { purchasedOn: 'asc' },
+            { createdAt: 'asc' },
+            { id: 'asc' },
+          ],
+          select: { lessonDuration: true },
+        }),
+      ]);
 
     const lessonsTotal = packages._sum.lessonsTotal ?? 0;
     const packagesLeft = packages._sum.lessonsLeft ?? 0;
@@ -250,6 +269,7 @@ export class StudentsService {
         startsAt: debt.lesson.startsAt.toISOString(),
       })),
       lastPaidOn: lastPayment ? this.formatDate(lastPayment.paidAt) : null,
+      nextLessonDuration: nextPackage?.lessonDuration ?? null,
     };
   }
 

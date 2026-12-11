@@ -32,7 +32,7 @@ import type {
 } from './dto/lesson-response.dto.js';
 import { enqueueLessonHeldNotifications } from '../telegram/student-notifications.js';
 import { teacherEarliestLessonStart } from './lesson-backdate.js';
-import { calculateTeacherPay, isLessonDuration } from './lesson-pay.js';
+import { calculateTeacherPay } from './lesson-pay.js';
 
 type OrganizationSession = {
   user: { id: string };
@@ -217,12 +217,15 @@ export class LessonsService {
       throw new BadRequestException('Teacher is archived');
     }
 
-    if (scope) {
-      const { timezone } = await this.prisma.organization.findUniqueOrThrow({
+    const { timezone, lessonDurations } =
+      await this.prisma.organization.findUniqueOrThrow({
         where: { id: organizationId },
-        select: { timezone: true },
+        select: { timezone: true, lessonDurations: true },
       });
 
+    this.assertDurationEnabled(dto.durationMin, lessonDurations);
+
+    if (scope) {
       if (startsAt < teacherEarliestLessonStart(timezone)) {
         throw new BadRequestException(
           'startsAt is too far in the past; older lessons are registered by a manager',
@@ -335,14 +338,21 @@ export class LessonsService {
       throw new BadRequestException('startsAt cannot be in the future');
     }
 
-    const durationMin =
-      dto.durationMin ??
-      Math.round(
-        (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
-      );
+    const currentDurationMin = Math.round(
+      (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
+    );
+    const durationMin = dto.durationMin ?? currentDurationMin;
 
-    if (!isLessonDuration(durationMin)) {
-      throw new BadRequestException('durationMin is required');
+    // Прежнюю длительность не проверяем: школа могла отключить её позже,
+    // а у старого урока всё равно должны правиться тема и домашнее задание
+    if (durationMin !== currentDurationMin) {
+      const { lessonDurations } =
+        await this.prisma.organization.findUniqueOrThrow({
+          where: { id: organizationId },
+          select: { lessonDurations: true },
+        });
+
+      this.assertDurationEnabled(durationMin, lessonDurations);
     }
 
     const teacherChanged =
@@ -630,6 +640,17 @@ export class LessonsService {
    * Возвращает null, если оплаченных занятий нет — тогда занятие идёт в долг.
    * Вызывающий код держит lockStudent.
    */
+  private assertDurationEnabled(
+    durationMin: number,
+    lessonDurations: number[],
+  ): void {
+    if (!lessonDurations.includes(durationMin)) {
+      throw new BadRequestException(
+        `Lesson duration ${durationMin} min is not enabled in the school settings`,
+      );
+    }
+  }
+
   private async deductLesson(
     tx: Prisma.TransactionClient,
     studentId: string,

@@ -36,8 +36,8 @@ describe('createLessonSchema', () => {
   });
 
   it.each([
-    ['30 minutes', { durationMin: 30 }],
-    ['90 minutes', { durationMin: 90 }],
+    ['20 minutes', { durationMin: 20 }],
+    ['fractional minutes', { durationMin: 45.5 }],
     ['invalid start', { startsAt: '24.10.2026 18:00' }],
     ['invalid teacher id', { teacherId: '42' }],
     ['unknown field', { status: 'COMPLETED' }],
@@ -45,6 +45,14 @@ describe('createLessonSchema', () => {
     expect(
       createLessonSchema.safeParse({ ...validLesson, ...override }).success,
     ).toBe(false);
+  });
+});
+
+describe('lesson duration', () => {
+  it.each([30, 45, 60, 90])('accepts %i minutes', (durationMin) => {
+    expect(
+      createLessonSchema.safeParse({ ...validLesson, durationMin }).success,
+    ).toBe(true);
   });
 });
 
@@ -57,7 +65,7 @@ describe('updateLessonSchema', () => {
 
   it.each([
     ['student change', { studentId: '01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b' }],
-    ['30 minutes', { durationMin: 30 }],
+    ['120 minutes', { durationMin: 120 }],
     ['invalid start', { startsAt: '24.10.2026 18:00' }],
     ['status change', { status: 'CANCELED' }],
   ])('rejects %s', (_, body) => {

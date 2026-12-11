@@ -1,13 +1,5 @@
 import { Prisma } from '../../generated/prisma/client.js';
 
-export const LESSON_DURATIONS = [45, 60] as const;
-
-export type LessonDuration = (typeof LESSON_DURATIONS)[number];
-
-export function isLessonDuration(value: number): value is LessonDuration {
-  return (LESSON_DURATIONS as readonly number[]).includes(value);
-}
-
 // Неполный час считается пропорционально ставке и округляется вверх до 10
 const PAY_ROUNDING_STEP = 10;
 
@@ -16,7 +8,7 @@ const PAY_ROUNDING_STEP = 10;
  */
 export function calculateTeacherPay(
   hourlyRate: Prisma.Decimal,
-  durationMin: LessonDuration,
+  durationMin: number,
 ): Prisma.Decimal {
   if (durationMin === 60) {
     return hourlyRate;

@@ -36,6 +36,22 @@ export const organizationSettingsResponseSchema = z
         'Send the student a Telegram message after each held lesson with the lessons left.',
       examples: [true],
     }),
+    lessonDurations: z.array(z.number().int()).meta({
+      description:
+        'Lesson durations (minutes) enabled in the school, ascending.',
+      examples: [[45, 60]],
+    }),
+    defaultLessonDuration: z
+      .number()
+      .int()
+      .meta({
+        description: 'Duration preselected in the lesson form.',
+        examples: [60],
+      }),
+    supportedLessonDurations: z.array(z.number().int()).meta({
+      description: 'All durations a school can enable.',
+      examples: [[30, 45, 60, 90]],
+    }),
   })
   .meta({
     id: 'OrganizationSettingsResponse',

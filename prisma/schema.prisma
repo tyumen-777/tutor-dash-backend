@@ -104,6 +104,11 @@ model organization {
   lowBalanceNotifyAt    Int?     @default(1)
   // Сообщать ученику в Telegram о каждом проведённом занятии с остатком
   notifyLessonCompleted Boolean  @default(true)
+  // Длительности занятий (минуты), из которых выбирают при внесении урока;
+  // подмножество SUPPORTED_LESSON_DURATIONS
+  lessonDurations       Int[]    @default([45, 60])
+  // Длительность, подставляемая в форму урока; входит в lessonDurations
+  defaultLessonDuration Int      @default(60)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -442,6 +447,8 @@ model StudentSubscription {
   lessonsTotal   Int
   // Кеш остатка; источник истины — сумма SubscriptionUsage.lessonsDelta
   lessonsLeft    Int
+  // Длительность занятий пакета, справочно: урок другой длительности
+  // всё равно списывает одно занятие, форма урока только предупреждает
   lessonDuration Int?
   price          Decimal            @db.Decimal(12, 2)
   purchasedOn    DateTime           @db.Date

@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 import { LOW_BALANCE_NOTIFY_MAX } from '../../telegram/low-balance.js';
+import {
+  lessonDurationMinSchema,
+  SUPPORTED_LESSON_DURATIONS,
+} from '../../shared/lesson-duration.js';
 import { isTimezone } from '../../shared/timezone.js';
 
 export const organizationNameSchema = z.string().trim().min(1).max(100).meta({
@@ -30,6 +34,21 @@ export const lowBalanceNotifyAtSchema = z
     example: 1,
   });
 
+export const lessonDurationsSchema = z
+  .array(lessonDurationMinSchema)
+  .min(1)
+  .max(SUPPORTED_LESSON_DURATIONS.length)
+  .refine((values) => new Set(values).size === values.length, {
+    message: 'Durations must be unique',
+  })
+  // Храним по возрастанию: в таком порядке их показывает форма урока
+  .transform((values) => [...values].sort((a, b) => a - b))
+  .meta({
+    description:
+      'Lesson durations (minutes) offered when registering a lesson. Lessons already held keep their duration.',
+    example: [45, 60],
+  });
+
 // Валюта и slug не меняются: валюта записана в каждой оплате и расходе
 export const updateOrganizationSchema = z
   .object({
@@ -39,6 +58,12 @@ export const updateOrganizationSchema = z
     notifyLessonCompleted: z.boolean().optional().meta({
       description:
         'Send the student a Telegram message after each held lesson with the lessons left.',
+    }),
+    lessonDurations: lessonDurationsSchema.optional(),
+    defaultLessonDuration: lessonDurationMinSchema.optional().meta({
+      description:
+        'Duration preselected in the lesson form; must be one of lessonDurations.',
+      example: 60,
     }),
   })
   .strict()

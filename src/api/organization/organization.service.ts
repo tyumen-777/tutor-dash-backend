@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { SUPPORTED_LESSON_DURATIONS } from '../shared/lesson-duration.js';
 import type { OrganizationSettingsResponseDto } from './dto/organization-settings-response.dto.js';
 import type { StaffMemberResponseDto } from './dto/staff.dto.js';
 import type { UpdateOrganizationDto } from './dto/update-organization.dto.js';
@@ -19,35 +21,68 @@ const organizationSettingsSelect = {
   currency: true,
   lowBalanceNotifyAt: true,
   notifyLessonCompleted: true,
+  lessonDurations: true,
+  defaultLessonDuration: true,
 } as const;
 
 @Injectable()
 export class OrganizationService {
   constructor(private readonly prisma: PrismaService) {}
 
-  getOrganization(
+  async getOrganization(
     session: OrganizationSession,
   ): Promise<OrganizationSettingsResponseDto> {
-    return this.prisma.organization.findUniqueOrThrow({
+    const organization = await this.prisma.organization.findUniqueOrThrow({
       where: { id: this.getOrganizationId(session) },
       select: organizationSettingsSelect,
     });
+
+    return this.toSettingsResponse(organization);
   }
 
-  updateOrganization(
+  async updateOrganization(
     session: OrganizationSession,
     dto: UpdateOrganizationDto,
   ): Promise<OrganizationSettingsResponseDto> {
-    return this.prisma.organization.update({
-      where: { id: this.getOrganizationId(session) },
-      data: {
-        name: dto.name,
-        timezone: dto.timezone,
-        lowBalanceNotifyAt: dto.lowBalanceNotifyAt,
-        notifyLessonCompleted: dto.notifyLessonCompleted,
-      },
-      select: organizationSettingsSelect,
+    const organizationId = this.getOrganizationId(session);
+
+    const organization = await this.prisma.$transaction(async (tx) => {
+      // Список и длительность по умолчанию проверяются вместе: можно прислать
+      // только одно из полей, второе берётся из текущих настроек
+      if (
+        dto.lessonDurations !== undefined ||
+        dto.defaultLessonDuration !== undefined
+      ) {
+        const current = await tx.organization.findUniqueOrThrow({
+          where: { id: organizationId },
+          select: { lessonDurations: true, defaultLessonDuration: true },
+        });
+        const durations = dto.lessonDurations ?? current.lessonDurations;
+        const defaultDuration =
+          dto.defaultLessonDuration ?? current.defaultLessonDuration;
+
+        if (!durations.includes(defaultDuration)) {
+          throw new BadRequestException(
+            'defaultLessonDuration must be one of lessonDurations',
+          );
+        }
+      }
+
+      return tx.organization.update({
+        where: { id: organizationId },
+        data: {
+          name: dto.name,
+          timezone: dto.timezone,
+          lowBalanceNotifyAt: dto.lowBalanceNotifyAt,
+          notifyLessonCompleted: dto.notifyLessonCompleted,
+          lessonDurations: dto.lessonDurations,
+          defaultLessonDuration: dto.defaultLessonDuration,
+        },
+        select: organizationSettingsSelect,
+      });
     });
+
+    return this.toSettingsResponse(organization);
   }
 
   async listMembers(session: MemberSession): Promise<StaffMemberResponseDto[]> {
@@ -73,6 +108,17 @@ export class OrganizationService {
       teacher: member.teacherProfile,
       isCurrentUser: member.user.id === session.user.id,
     }));
+  }
+
+  private toSettingsResponse(
+    organization: Prisma.organizationGetPayload<{
+      select: typeof organizationSettingsSelect;
+    }>,
+  ): OrganizationSettingsResponseDto {
+    return {
+      ...organization,
+      supportedLessonDurations: [...SUPPORTED_LESSON_DURATIONS],
+    };
   }
 
   private getOrganizationId(session: OrganizationSession): string {

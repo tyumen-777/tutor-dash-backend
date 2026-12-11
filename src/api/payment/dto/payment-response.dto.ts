@@ -42,6 +42,15 @@ export const paymentResponseSchema = z
           'Number of lessons credited for this payment; null if the payment is not linked to a package.',
         examples: [8],
       }),
+    lessonDuration: z
+      .number()
+      .int()
+      .nullable()
+      .meta({
+        description:
+          'Lesson duration (minutes) of the package; null if not specified.',
+        examples: [60],
+      }),
     debtLessonsSettled: z
       .number()
       .int()

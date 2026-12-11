@@ -46,6 +46,7 @@ const paymentInclude = {
       id: true,
       lessonsTotal: true,
       lessonsLeft: true,
+      lessonDuration: true,
       status: true,
       _count: { select: { lessonDebts: true } },
     },
@@ -177,6 +178,7 @@ export class PaymentsService {
           name: this.packageName(dto.lessonsCount),
           lessonsTotal: dto.lessonsCount,
           lessonsLeft: dto.lessonsCount,
+          lessonDuration: dto.lessonDuration ?? null,
           price: amount,
           purchasedOn: this.parseDate(dto.paidOn),
         },
@@ -263,7 +265,10 @@ export class PaymentsService {
 
     const { subscription } = payment;
 
-    if (dto.lessonsCount !== undefined && !subscription) {
+    if (
+      (dto.lessonsCount !== undefined || dto.lessonDuration !== undefined) &&
+      !subscription
+    ) {
       throw new ConflictException('Payment is not linked to a lesson package');
     }
 
@@ -320,6 +325,11 @@ export class PaymentsService {
 
         if (dto.paidOn) {
           data.purchasedOn = this.parseDate(dto.paidOn);
+        }
+
+        // Длительность справочная: меняется и в закрытом месяце
+        if (dto.lessonDuration !== undefined) {
+          data.lessonDuration = dto.lessonDuration;
         }
 
         if (Object.keys(data).length > 0) {
@@ -618,6 +628,7 @@ export class PaymentsService {
       amount: payment.amount.toFixed(2),
       currency: payment.currency,
       lessonsCount: payment.subscription?.lessonsTotal ?? null,
+      lessonDuration: payment.subscription?.lessonDuration ?? null,
       debtLessonsSettled: payment.subscription?._count.lessonDebts ?? 0,
       method: payment.method,
       status: payment.status,

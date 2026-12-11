@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   paymentAmountSchema,
+  paymentLessonDurationSchema,
   paymentLessonsCountSchema,
   paymentMethodSchema,
   paymentPaidOnSchema,
@@ -11,6 +12,7 @@ export const updatePaymentSchema = z
   .object({
     amount: paymentAmountSchema.optional(),
     lessonsCount: paymentLessonsCountSchema.optional(),
+    lessonDuration: paymentLessonDurationSchema.optional(),
     paidOn: paymentPaidOnSchema.optional(),
     method: paymentMethodSchema.optional(),
     // Пустая строка очищает комментарий

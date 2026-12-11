@@ -200,6 +200,15 @@ export const studentBalanceResponseSchema = z
         description: 'Date of the last completed payment (YYYY-MM-DD).',
         examples: ['2026-10-24'],
       }),
+    nextLessonDuration: z
+      .number()
+      .int()
+      .nullable()
+      .meta({
+        description:
+          'Lesson duration (minutes) of the package the next lesson is deducted from; null if not specified or no paid lessons left.',
+        examples: [60],
+      }),
   })
   .meta({
     id: 'StudentBalanceResponse',

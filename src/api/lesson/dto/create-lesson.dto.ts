@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { lessonDurationMinSchema } from '../../shared/lesson-duration.js';
+
 const optionalText = <T extends z.ZodType>(schema: T) =>
   z.preprocess(
     (value) =>
@@ -7,13 +9,7 @@ const optionalText = <T extends z.ZodType>(schema: T) =>
     schema.optional(),
   );
 
-export const lessonDurationSchema = z.coerce
-  .number()
-  .pipe(z.union([z.literal(45), z.literal(60)]))
-  .meta({
-    description: 'Lesson duration in minutes: 45 or 60.',
-    example: 60,
-  });
+export const lessonDurationSchema = lessonDurationMinSchema;
 
 export const lessonTeacherIdSchema = z.uuid().meta({
   description: 'ID of the teacher who gave the lesson.',

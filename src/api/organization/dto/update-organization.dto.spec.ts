@@ -52,3 +52,20 @@ describe('updateOrganizationSchema lowBalanceNotifyAt', () => {
     ).toBe(false);
   });
 });
+
+describe('updateOrganizationSchema lessonDurations', () => {
+  it('accepts supported durations and sorts them', () => {
+    expect(
+      updateOrganizationSchema.parse({ lessonDurations: [60, 30, 45] }),
+    ).toEqual({ lessonDurations: [30, 45, 60] });
+  });
+
+  it.each([
+    ['an empty list', { lessonDurations: [] }],
+    ['an unsupported duration', { lessonDurations: [45, 50] }],
+    ['duplicates', { lessonDurations: [60, 60] }],
+    ['an unsupported default', { defaultLessonDuration: 120 }],
+  ])('rejects %s', (_, body) => {
+    expect(updateOrganizationSchema.safeParse(body).success).toBe(false);
+  });
+});

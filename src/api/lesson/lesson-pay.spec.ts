@@ -24,4 +24,15 @@ describe('calculateTeacherPay', () => {
       expected,
     );
   });
+
+  it.each([
+    [30, '1000', '500.00'],
+    [30, '1050', '530.00'],
+    [90, '1000', '1500.00'],
+    [90, '1111', '1670.00'],
+  ])('pays %i minutes of %s proportionally', (minutes, rate, expected) => {
+    expect(
+      calculateTeacherPay(new Prisma.Decimal(rate), minutes).toFixed(2),
+    ).toBe(expected);
+  });
 });

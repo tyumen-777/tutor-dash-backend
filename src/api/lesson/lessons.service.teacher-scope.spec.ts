@@ -26,7 +26,9 @@ function createPrisma() {
       }),
     },
     organization: {
-      findUniqueOrThrow: vi.fn().mockResolvedValue({ timezone: 'UTC' }),
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ timezone: 'UTC', lessonDurations: [45, 60] }),
     },
     student: {
       findFirst: vi.fn().mockResolvedValue({
@@ -145,6 +147,18 @@ describe('LessonsService for a teacher', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it('rejects a duration the school has not enabled', async () => {
+      await expect(
+        service.createLesson(session, {
+          studentId: STUDENT,
+          teacherId: OWN_TEACHER,
+          startsAt: daysAgo(1),
+          durationMin: 30,
+        }),
+      ).rejects.toThrow('Lesson duration 30 min is not enabled');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('accepts a lesson within seven days', async () => {
       prisma.$transaction.mockResolvedValue({ created: true });
       vi.spyOn(
@@ -214,6 +228,37 @@ describe('LessonsService for a teacher', () => {
           homework: 'p. 12',
         }),
       ).resolves.toEqual({ edited: true });
+    });
+
+    it('edits the topic of a lesson whose duration was disabled later', async () => {
+      prisma.lesson.findFirst.mockResolvedValue({
+        id: 'lesson-1',
+        teacherId: OWN_TEACHER,
+        status: LessonStatus.COMPLETED,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + 30 * 60_000),
+        teacherRate: new Prisma.Decimal(1000),
+        payoutExpenseId: null,
+      });
+      prisma.$transaction.mockResolvedValue({ edited: true });
+      vi.spyOn(
+        service as unknown as { toLessonResponse: (l: unknown) => unknown },
+        'toLessonResponse',
+      ).mockImplementation((lesson) => lesson);
+
+      await expect(
+        service.updateLesson(session, 'lesson-1', {
+          durationMin: 30,
+          topic: 'Past Simple',
+        }),
+      ).resolves.toEqual({ edited: true });
+      expect(prisma.organization.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+
+    it('rejects switching to a duration the school has not enabled', async () => {
+      await expect(
+        service.updateLesson(session, 'lesson-1', { durationMin: 90 }),
+      ).rejects.toThrow('Lesson duration 90 min is not enabled');
     });
   });
 });

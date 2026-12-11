@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { lessonDurationMinSchema } from '../../shared/lesson-duration.js';
+
 const optionalText = <T extends z.ZodType>(schema: T) =>
   z.preprocess(
     (value) =>
@@ -35,6 +37,15 @@ export const paymentLessonsCountSchema = z.coerce
     example: 8,
   });
 
+// Справочно: урок другой длительности всё равно списывает одно занятие
+export const paymentLessonDurationSchema = lessonDurationMinSchema
+  .nullable()
+  .meta({
+    description:
+      'Lesson duration (minutes) the package was sold for; null = not specified. Informational: the lesson form warns about a mismatch, deduction is still one lesson.',
+    example: 60,
+  });
+
 export const paymentPaidOnSchema = z.iso.date().meta({
   description: 'Payment date (YYYY-MM-DD).',
   example: '2026-10-24',
@@ -55,6 +66,7 @@ export const createPaymentSchema = z
     }),
     amount: paymentAmountSchema,
     lessonsCount: paymentLessonsCountSchema,
+    lessonDuration: paymentLessonDurationSchema.optional(),
     paidOn: paymentPaidOnSchema,
     method: paymentMethodSchema,
     comment: paymentCommentSchema,
