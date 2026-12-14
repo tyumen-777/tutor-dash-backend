@@ -55,18 +55,17 @@ export async function getStudentBalances(
     return new Map();
   }
 
-  const [packages, debts] = await Promise.all([
-    db.studentSubscription.groupBy({
-      by: ['studentId'],
-      where: {
-        studentId: { in: studentIds },
-        status: { not: SubscriptionStatus.CANCELED },
-      },
-      orderBy: { studentId: 'asc' },
-      _sum: { lessonsLeft: true },
-    }),
-    getOpenDebts(db, studentIds),
-  ]);
+  // Последовательно: db может быть транзакцией, а у неё одно соединение
+  const packages = await db.studentSubscription.groupBy({
+    by: ['studentId'],
+    where: {
+      studentId: { in: studentIds },
+      status: { not: SubscriptionStatus.CANCELED },
+    },
+    orderBy: { studentId: 'asc' },
+    _sum: { lessonsLeft: true },
+  });
+  const debts = await getOpenDebts(db, studentIds);
   const balances = new Map<string, number>();
 
   for (const item of packages) {

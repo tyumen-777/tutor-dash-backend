@@ -34,28 +34,18 @@ export async function enqueueLessonHeldNotifications(
   studentId: string,
   lesson: HeldLesson,
 ): Promise<void> {
-  const [organization, student, balance] = await Promise.all([
-    tx.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-      select: {
-        name: true,
-        timezone: true,
-        lowBalanceNotifyAt: true,
-        notifyLessonCompleted: true,
-      },
-    }),
-    tx.student.findUniqueOrThrow({
-      where: { id: studentId },
-      select: {
-        firstName: true,
-        status: true,
-        timezone: true,
-        telegramLinks: { select: { chatId: true } },
-      },
-    }),
-    // Остаток — как в GET /students/:id/balance: пакеты минус долг
-    getStudentBalances(tx, [studentId]),
-  ]);
+  // Запросы по очереди: у транзакции одно соединение, параллельные
+  // запросы на нём pg@9 запрещает. Сначала ученик: без Telegram
+  // уведомлять некого, и остальное можно не читать.
+  const student = await tx.student.findUniqueOrThrow({
+    where: { id: studentId },
+    select: {
+      firstName: true,
+      status: true,
+      timezone: true,
+      telegramLinks: { select: { chatId: true } },
+    },
+  });
 
   if (
     student.status !== StudentStatus.ACTIVE ||
@@ -63,6 +53,18 @@ export async function enqueueLessonHeldNotifications(
   ) {
     return;
   }
+
+  const organization = await tx.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: {
+      name: true,
+      timezone: true,
+      lowBalanceNotifyAt: true,
+      notifyLessonCompleted: true,
+    },
+  });
+  // Остаток — как в GET /students/:id/balance: пакеты минус долг
+  const balance = await getStudentBalances(tx, [studentId]);
 
   const lessonsLeft = balance.get(studentId) ?? 0;
   const threshold = organization.lowBalanceNotifyAt;
