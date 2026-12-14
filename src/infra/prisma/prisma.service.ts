@@ -5,20 +5,51 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
+import type { PoolConfig } from 'pg';
+
 import { PrismaClient } from '../../generated/prisma/client.js';
+
+/**
+ * Пул соединений с Postgres. По умолчанию pg закрывает соединение после
+ * 10 с простоя, а при нашем редком трафике почти каждый заход в приложение
+ * открывал соединения заново (TCP, TLS, авторизация) — отсюда всплески
+ * задержки на первых запросах. Держим соединения дольше и пару тёплых.
+ */
+export const PG_POOL_CONFIG = {
+  // Дашборд отправляет пачку запросов параллельно
+  max: 10,
+  // Не закрываем последние соединения при простое (работает после
+  // того, как они открыты первыми запросами)
+  min: 2,
+  idleTimeoutMillis: 5 * 60_000,
+  // Без таймаута запрос ждал бы свободного соединения бесконечно
+  connectionTimeoutMillis: 5_000,
+  // Обрыв простаивающего соединения (NAT, фаервол) замечаем заранее
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+} satisfies PoolConfig;
 
 @Injectable()
 export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
+
   constructor() {
-    const adapter = new PrismaPg({
-      connectionString: process.env.DATABASE_URL,
-    });
+    const adapter = new PrismaPg(
+      { connectionString: process.env.DATABASE_URL, ...PG_POOL_CONFIG },
+      {
+        // Пул сам выбрасывает оборванное соединение и откроет новое
+        onPoolError: (error) =>
+          Logger.warn(
+            `Idle database connection failed: ${error.message}`,
+            PrismaService.name,
+          ),
+      },
+    );
     super({ adapter });
   }
-  private readonly logger = new Logger(PrismaService.name);
 
   async onModuleInit() {
     try {
