@@ -17,12 +17,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -40,13 +35,13 @@ import {
   type UpdateStudyLevelDto,
 } from './dto/update-study-level.dto.js';
 import { StudyLevelsService } from './study-levels.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('study-levels')
 export class StudyLevelsController {
   constructor(private readonly studyLevelsService: StudyLevelsService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant', 'teacher'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant', 'teacher'])
   @Get()
   @ApiOperation({
     summary: 'Список уровней обучения',
@@ -63,8 +58,7 @@ export class StudyLevelsController {
     return this.studyLevelsService.listStudyLevels(session);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post()
   @ApiOperation({
     summary: 'Создание уровня обучения',
@@ -85,8 +79,7 @@ export class StudyLevelsController {
     return this.studyLevelsService.createStudyLevel(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Patch(':id')
   @ApiOperation({
     summary: 'Изменение уровня обучения',
@@ -109,8 +102,7 @@ export class StudyLevelsController {
     return this.studyLevelsService.updateStudyLevel(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

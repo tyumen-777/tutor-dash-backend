@@ -15,12 +15,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -42,13 +37,13 @@ import {
   type UpdatePaymentDto,
 } from './dto/update-payment.dto.js';
 import { PaymentsService } from './payments.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get()
   @ApiOperation({
     summary: 'Список поступлений',
@@ -66,8 +61,7 @@ export class PaymentsController {
     return this.paymentsService.listPayments(session, query);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get(':id')
   @ApiOperation({
     summary: 'Получение оплаты',
@@ -85,8 +79,7 @@ export class PaymentsController {
     return this.paymentsService.getPayment(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post()
   @ApiOperation({
     summary: 'Внесение оплаты',
@@ -107,8 +100,7 @@ export class PaymentsController {
     return this.paymentsService.createPayment(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Patch(':id')
   @ApiOperation({
     summary: 'Изменение оплаты',
@@ -133,8 +125,7 @@ export class PaymentsController {
     return this.paymentsService.updatePayment(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post(':id/cancel')
   @ApiOperation({
     summary: 'Отмена оплаты',

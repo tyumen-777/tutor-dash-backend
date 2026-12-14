@@ -6,12 +6,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import {
   expenseResponseSchema,
@@ -30,14 +25,14 @@ import {
   type PayoutReportResponseDto,
 } from './dto/payout-report-response.dto.js';
 import { PayoutsService } from './payouts.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('payouts')
 export class PayoutsController {
   constructor(private readonly payoutsService: PayoutsService) {}
 
   // Доступ как у расходов: выплата — это расход «Зарплата»
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Get('report')
   @ApiOperation({
     summary: 'Отчёт о выплатах преподавателям',
@@ -55,8 +50,7 @@ export class PayoutsController {
     return this.payoutsService.getReport(session, query);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Post()
   @ApiOperation({
     summary: 'Выплата преподавателю',

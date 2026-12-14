@@ -20,8 +20,6 @@ import {
 } from '@nestjs/swagger';
 import {
   AllowAnonymous,
-  OrgRoles,
-  RequireActiveOrg,
   Session,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
@@ -50,6 +48,7 @@ import {
   type StaffInvitationResponseDto,
 } from './dto/staff.dto.js';
 import { OrganizationInvitationsService } from './organization-invitations.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('organization/invitations')
 export class OrganizationInvitationsController {
@@ -57,8 +56,7 @@ export class OrganizationInvitationsController {
     private readonly invitationsService: OrganizationInvitationsService,
   ) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post()
   @ApiOperation({
     summary: 'Создание приглашения в организацию',
@@ -76,8 +74,7 @@ export class OrganizationInvitationsController {
     return this.invitationsService.createInvitation(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Get()
   @ApiOperation({
     summary: 'Ожидающие приглашения сотрудников',
@@ -94,8 +91,7 @@ export class OrganizationInvitationsController {
     return this.invitationsService.listInvitations(session);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -112,8 +108,7 @@ export class OrganizationInvitationsController {
     return this.invitationsService.revokeInvitation(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post(':id/resend')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

@@ -9,6 +9,7 @@ import {
   StudentStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { getOrgMember, type OrgMemberSession } from '../auth/org-member.js';
 import { getStudentBalances } from '../shared/lesson-debt.js';
 import type { DashboardSummaryResponseDto } from './dto/dashboard-summary-response.dto.js';
 import { buildFinance } from './finance.js';
@@ -19,10 +20,7 @@ import {
   startOfSchoolDay,
 } from './school-date.js';
 
-type OrganizationSession = {
-  user: { id: string };
-  session: { activeOrganizationId?: string | null };
-};
+type OrganizationSession = OrgMemberSession;
 
 // Совпадает с доступом к GET /expenses
 const EXPENSE_ROLES = ['owner', 'admin', 'accountant'];
@@ -52,17 +50,12 @@ export class DashboardService {
         where: { id: organizationId },
         select: { currency: true, timezone: true },
       }),
-      this.prisma.member.findUnique({
-        where: {
-          organizationId_userId: { organizationId, userId: session.user.id },
-        },
-        select: { role: true },
-      }),
+      getOrgMember(this.prisma, organizationId, session),
     ]);
     const { timezone } = organization;
-    const canSeeExpenses = (member?.role ?? '')
-      .split(',')
-      .some((role) => EXPENSE_ROLES.includes(role.trim()));
+    const canSeeExpenses = (member?.roles ?? []).some((role) =>
+      EXPENSE_ROLES.includes(role),
+    );
 
     const today = schoolToday(timezone);
     const from = `${today.slice(0, 7)}-01`;

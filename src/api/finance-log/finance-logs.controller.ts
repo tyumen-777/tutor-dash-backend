@@ -1,11 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import {
   financeLogListResponseSchema,
@@ -16,13 +11,13 @@ import {
   type ListFinanceLogsQueryDto,
 } from './dto/list-finance-logs-query.dto.js';
 import { FinanceLogsService } from './finance-logs.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('finance-logs')
 export class FinanceLogsController {
   constructor(private readonly financeLogsService: FinanceLogsService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get()
   @ApiOperation({
     summary: 'История финансовых операций',

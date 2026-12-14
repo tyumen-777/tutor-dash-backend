@@ -7,15 +7,12 @@ import {
 import type { Prisma } from '../../generated/prisma/client.js';
 import { FinanceLogEntity } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { getOrgMember, type OrgMemberSession } from '../auth/org-member.js';
 import { addDays, startOfSchoolDay } from '../dashboard/school-date.js';
-import { parseMemberRoles } from '../teacher/teacher-access.js';
 import type { FinanceLogListResponseDto } from './dto/finance-log-response.dto.js';
 import type { ListFinanceLogsQueryDto } from './dto/list-finance-logs-query.dto.js';
 
-type OrganizationSession = {
-  user: { id: string };
-  session: { activeOrganizationId?: string | null };
-};
+type OrganizationSession = OrgMemberSession;
 
 const financeLogInclude = {
   actor: { select: { id: true, name: true } },
@@ -115,15 +112,8 @@ export class FinanceLogsService {
     organizationId: string,
     session: OrganizationSession,
   ): Promise<boolean> {
-    const member = await this.prisma.member.findUnique({
-      where: {
-        organizationId_userId: { organizationId, userId: session.user.id },
-      },
-      select: { role: true },
-    });
+    const member = await getOrgMember(this.prisma, organizationId, session);
 
-    return parseMemberRoles(member?.role ?? '').some((role) =>
-      PAYOUT_ROLES.includes(role),
-    );
+    return (member?.roles ?? []).some((role) => PAYOUT_ROLES.includes(role));
   }
 }

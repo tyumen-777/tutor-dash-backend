@@ -9,6 +9,7 @@ import {
   ExpenseStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import type { OrgMemberSession } from '../auth/org-member.js';
 import { PayoutsService } from '../payout/payouts.service.js';
 import type { TeacherResponseDto } from '../teacher/dto/teacher-response.dto.js';
 import { TeachersService } from '../teacher/teachers.service.js';
@@ -17,10 +18,7 @@ import type {
   MyEarningsResponseDto,
 } from './dto/my-earnings.dto.js';
 
-type OrganizationSession = {
-  user: { id: string };
-  session: { activeOrganizationId?: string | null };
-};
+type OrganizationSession = OrgMemberSession;
 
 @Injectable()
 export class MeService {
@@ -88,6 +86,18 @@ export class MeService {
   // Карточка преподавателя, привязанная к текущему пользователю в этой школе
   private async getTeacherId(session: OrganizationSession): Promise<string> {
     const organizationId = this.getOrganizationId(session);
+
+    // Карточку участника уже загрузил OrgAccessGuard
+    if (session.orgMember?.organizationId === organizationId) {
+      const profile = session.orgMember.teacherProfile;
+
+      if (!profile) {
+        throw new NotFoundException('Teacher profile is not linked');
+      }
+
+      return profile.id;
+    }
+
     const teacher = await this.prisma.teacher.findFirst({
       where: {
         organizationId,

@@ -4,12 +4,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import {
   teacherResponseSchema,
@@ -22,6 +17,7 @@ import {
   type MyEarningsResponseDto,
 } from './dto/my-earnings.dto.js';
 import { MeService } from './me.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 // Личный кабинет: любой участник школы, к которому привязана карточка учителя
 const ALL_ROLES = ['owner', 'admin', 'manager', 'accountant', 'teacher'];
@@ -30,8 +26,7 @@ const ALL_ROLES = ['owner', 'admin', 'manager', 'accountant', 'teacher'];
 export class MeController {
   constructor(private readonly meService: MeService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(ALL_ROLES)
+  @OrgAccess(ALL_ROLES)
   @Get('teacher')
   @ApiOperation({
     summary: 'Моя карточка преподавателя',
@@ -49,8 +44,7 @@ export class MeController {
     return this.meService.getTeacher(session);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(ALL_ROLES)
+  @OrgAccess(ALL_ROLES)
   @Get('earnings')
   @ApiOperation({
     summary: 'Мой заработок',

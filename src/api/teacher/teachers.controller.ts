@@ -19,12 +19,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -50,13 +45,13 @@ import {
   type UpdateTeacherDto,
 } from './dto/update-teacher.dto.js';
 import { TeachersService } from './teachers.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('teachers')
 export class TeachersController {
   constructor(private readonly teachersService: TeachersService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get()
   @ApiOperation({
     summary: 'Список учителей',
@@ -74,8 +69,7 @@ export class TeachersController {
     return this.teachersService.listTeachers(session, query);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get(':id')
   @ApiOperation({
     summary: 'Получение учителя',
@@ -92,8 +86,7 @@ export class TeachersController {
     return this.teachersService.getTeacher(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post()
   @ApiOperation({
     summary: 'Добавление учителя',
@@ -115,8 +108,7 @@ export class TeachersController {
     return this.teachersService.createTeacher(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Patch(':id')
   @ApiOperation({
     summary: 'Изменение учителя',
@@ -140,8 +132,7 @@ export class TeachersController {
     return this.teachersService.updateTeacher(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post(':id/archive')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -165,8 +156,7 @@ export class TeachersController {
     return this.teachersService.archiveTeacher(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post(':id/restore')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -189,8 +179,7 @@ export class TeachersController {
     return this.teachersService.restoreTeacher(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

@@ -4,12 +4,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import {
   organizationSettingsResponseSchema,
@@ -24,13 +19,13 @@ import {
   type UpdateOrganizationDto,
 } from './dto/update-organization.dto.js';
 import { OrganizationService } from './organization.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('organization')
 export class OrganizationController {
   constructor(private readonly organizationService: OrganizationService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant', 'teacher'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant', 'teacher'])
   @Get()
   @ApiOperation({
     summary: 'Реквизиты школы',
@@ -47,8 +42,7 @@ export class OrganizationController {
     return this.organizationService.getOrganization(session);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Patch()
   @ApiOperation({
     summary: 'Изменение реквизитов школы',
@@ -69,8 +63,7 @@ export class OrganizationController {
     return this.organizationService.updateOrganization(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Get('members')
   @ApiOperation({
     summary: 'Сотрудники школы',

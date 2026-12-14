@@ -1,12 +1,10 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { parseMemberRoles, TEACHER_ROLE } from '../teacher/teacher-access.js';
+import { getOrgMember, type OrgMemberSession } from '../auth/org-member.js';
+import { TEACHER_ROLE } from '../teacher/teacher-access.js';
 
-export type ScopedSession = {
-  user: { id: string };
-  session: { activeOrganizationId?: string | null };
-};
+export type ScopedSession = OrgMemberSession;
 
 /** Teacher whose data the request is limited to; null — the whole school. */
 export type TeacherScope = { teacherId: string } | null;
@@ -24,17 +22,9 @@ export async function resolveTeacherScope(
   organizationId: string,
   session: ScopedSession,
 ): Promise<TeacherScope> {
-  const member = await prisma.member.findUnique({
-    where: {
-      organizationId_userId: { organizationId, userId: session.user.id },
-    },
-    select: {
-      role: true,
-      teacherProfile: { select: { id: true, isActive: true } },
-    },
-  });
-
-  const roles = member ? parseMemberRoles(member.role) : [];
+  // Обычно участник уже загружен OrgAccessGuard и запроса к БД нет
+  const member = await getOrgMember(prisma, organizationId, session);
+  const roles = member?.roles ?? [];
 
   if (roles.some((role) => SCHOOL_WIDE_ROLES.includes(role))) {
     return null;

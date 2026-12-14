@@ -16,12 +16,7 @@ import {
   ApiOperation,
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -31,13 +26,13 @@ import {
   type StudentTelegramResponseDto,
 } from './dto/student-telegram.dto.js';
 import { StudentTelegramService } from './student-telegram.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('students/:id/telegram')
 export class StudentTelegramController {
   constructor(private readonly studentTelegram: StudentTelegramService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager'])
+  @OrgAccess(['owner', 'admin', 'manager'])
   @Get()
   @ApiOperation({
     summary: 'Telegram-уведомления ученика',
@@ -56,8 +51,7 @@ export class StudentTelegramController {
     return this.studentTelegram.getLinks(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager'])
+  @OrgAccess(['owner', 'admin', 'manager'])
   @Post('invite')
   @ApiOperation({
     summary: 'Ссылка подключения Telegram',
@@ -78,8 +72,7 @@ export class StudentTelegramController {
     return this.studentTelegram.createInvite(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager'])
+  @OrgAccess(['owner', 'admin', 'manager'])
   @Delete(':linkId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

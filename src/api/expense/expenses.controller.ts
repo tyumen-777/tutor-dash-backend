@@ -15,12 +15,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -42,13 +37,13 @@ import {
   type UpdateExpenseDto,
 } from './dto/update-expense.dto.js';
 import { ExpensesService } from './expenses.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('expenses')
 export class ExpensesController {
   constructor(private readonly expensesService: ExpensesService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Get()
   @ApiOperation({
     summary: 'Список расходов',
@@ -66,8 +61,7 @@ export class ExpensesController {
     return this.expensesService.listExpenses(session, query);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Get(':id')
   @ApiOperation({
     summary: 'Получение расхода',
@@ -85,8 +79,7 @@ export class ExpensesController {
     return this.expensesService.getExpense(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Post()
   @ApiOperation({
     summary: 'Внесение расхода',
@@ -107,8 +100,7 @@ export class ExpensesController {
     return this.expensesService.createExpense(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Patch(':id')
   @ApiOperation({
     summary: 'Изменение расхода',
@@ -132,8 +124,7 @@ export class ExpensesController {
     return this.expensesService.updateExpense(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'accountant'])
   @Post(':id/cancel')
   @ApiOperation({
     summary: 'Отмена расхода',

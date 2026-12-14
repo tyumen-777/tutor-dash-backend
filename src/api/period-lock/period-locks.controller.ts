@@ -17,12 +17,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import {
   closePeriodSchema,
@@ -34,13 +29,13 @@ import {
   periodMonthSchema,
 } from './dto/period-lock.dto.js';
 import { PeriodLocksService } from './period-locks.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('period-locks')
 export class PeriodLocksController {
   constructor(private readonly periodLocksService: PeriodLocksService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get()
   @ApiOperation({
     summary: 'Закрытые месяцы',
@@ -57,8 +52,7 @@ export class PeriodLocksController {
     return this.periodLocksService.listLocks(session);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post()
   @ApiOperation({
     summary: 'Закрытие месяца',
@@ -80,8 +74,7 @@ export class PeriodLocksController {
     return this.periodLocksService.closePeriod(session, body.month);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner'])
+  @OrgAccess(['owner'])
   @Delete(':month')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

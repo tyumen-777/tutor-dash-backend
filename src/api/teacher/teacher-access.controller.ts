@@ -16,12 +16,7 @@ import {
   ApiOperation,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -31,13 +26,13 @@ import {
   type TeacherAccessResponseDto,
 } from './dto/teacher-access.dto.js';
 import { TeacherAccessService } from './teacher-access.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('teachers/:id/access')
 export class TeacherAccessController {
   constructor(private readonly accessService: TeacherAccessService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Get()
   @ApiOperation({
     summary: 'Доступ учителя в личный кабинет',
@@ -56,8 +51,7 @@ export class TeacherAccessController {
     return this.accessService.getAccess(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post('invite')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -82,8 +76,7 @@ export class TeacherAccessController {
     return this.accessService.invite(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post('resend')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -106,8 +99,7 @@ export class TeacherAccessController {
     return this.accessService.resend(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Delete()
   @ApiOperation({
     summary: 'Закрытие доступа учителя',

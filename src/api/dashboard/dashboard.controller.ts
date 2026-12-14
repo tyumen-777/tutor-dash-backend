@@ -1,24 +1,19 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 
 import { DashboardService } from './dashboard.service.js';
 import {
   dashboardSummaryResponseSchema,
   type DashboardSummaryResponseDto,
 } from './dto/dashboard-summary-response.dto.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant'])
   @Get('summary')
   @ApiOperation({
     summary: 'Сводка для главной',

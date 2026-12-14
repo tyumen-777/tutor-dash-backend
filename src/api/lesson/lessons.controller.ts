@@ -15,12 +15,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  OrgRoles,
-  RequireActiveOrg,
-  Session,
-  type UserSession,
-} from '@thallesp/nestjs-better-auth';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { z } from 'zod';
 
 import {
@@ -50,13 +45,13 @@ import {
   type UpdateLessonDto,
 } from './dto/update-lesson.dto.js';
 import { LessonsService } from './lessons.service.js';
+import { OrgAccess } from '../auth/org-access.guard.js';
 
 @Controller('lessons')
 export class LessonsController {
   constructor(private readonly lessonsService: LessonsService) {}
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant', 'teacher'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant', 'teacher'])
   @Get()
   @ApiOperation({
     summary: 'Список занятий',
@@ -74,8 +69,7 @@ export class LessonsController {
     return this.lessonsService.listLessons(session, query);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'accountant', 'teacher'])
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant', 'teacher'])
   @Get(':id')
   @ApiOperation({
     summary: 'Получение занятия',
@@ -93,8 +87,7 @@ export class LessonsController {
     return this.lessonsService.getLesson(session, id);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'teacher'])
+  @OrgAccess(['owner', 'admin', 'manager', 'teacher'])
   @Post()
   @ApiOperation({
     summary: 'Внесение проведённого занятия',
@@ -120,8 +113,7 @@ export class LessonsController {
     return this.lessonsService.createLesson(session, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager', 'teacher'])
+  @OrgAccess(['owner', 'admin', 'manager', 'teacher'])
   @Patch(':id')
   @ApiOperation({
     summary: 'Изменение занятия',
@@ -149,8 +141,7 @@ export class LessonsController {
     return this.lessonsService.updateLesson(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin', 'manager'])
+  @OrgAccess(['owner', 'admin', 'manager'])
   @Post(':id/cancel')
   @ApiOperation({
     summary: 'Отмена занятия',
@@ -171,8 +162,7 @@ export class LessonsController {
     return this.lessonsService.cancelLesson(session, id, body);
   }
 
-  @RequireActiveOrg()
-  @OrgRoles(['owner', 'admin'])
+  @OrgAccess(['owner', 'admin'])
   @Post(':id/delete')
   @ApiOperation({
     summary: 'Удаление занятия',
