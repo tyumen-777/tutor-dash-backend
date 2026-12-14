@@ -9,12 +9,13 @@ import {
 } from '@nestjs/common';
 import { hashPassword } from 'better-auth/crypto';
 import { fromNodeHeaders } from 'better-auth/node';
+import { AuthService } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { auth } from '../auth/auth.js';
+import type { AppAuth } from '../auth/auth.js';
 import { toAuthHeaders } from '../auth/auth-headers.js';
 import {
   cancelInvitationEmails,
@@ -45,7 +46,10 @@ type SessionUser = {
 
 @Injectable()
 export class OrganizationInvitationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly betterAuth: AuthService<AppAuth>,
+  ) {}
 
   async createInvitation(
     session: {
@@ -254,7 +258,7 @@ export class OrganizationInvitationsService {
     const existingUser = await this.prisma.user.findUnique({
       where: { email: invitation.email },
     });
-    const session = await auth.api.getSession({
+    const session = await this.betterAuth.api.getSession({
       headers: fromNodeHeaders(request.headers),
     });
 
@@ -338,7 +342,7 @@ export class OrganizationInvitationsService {
       return createdUser;
     });
 
-    const signInResponse = await auth.api.signInEmail({
+    const signInResponse = await this.betterAuth.api.signInEmail({
       body: {
         email: invitation.email,
         password: dto.password,
@@ -515,7 +519,7 @@ export class OrganizationInvitationsService {
     response: Response,
     organizationId: string,
   ): Promise<void> {
-    const setActiveResponse = await auth.api.setActiveOrganization({
+    const setActiveResponse = await this.betterAuth.api.setActiveOrganization({
       body: { organizationId },
       headers: fromNodeHeaders(request.headers),
       asResponse: true,
@@ -532,7 +536,7 @@ export class OrganizationInvitationsService {
     response: Response,
     organizationId: string,
   ): Promise<void> {
-    const setActiveResponse = await auth.api.setActiveOrganization({
+    const setActiveResponse = await this.betterAuth.api.setActiveOrganization({
       body: { organizationId },
       headers: new Headers({
         cookie: this.toCookieHeader(cookies),

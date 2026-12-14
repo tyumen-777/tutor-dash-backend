@@ -6,10 +6,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { fromNodeHeaders } from 'better-auth/node';
+import { AuthService } from '@thallesp/nestjs-better-auth';
 import type { Request, Response } from 'express';
 
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { auth } from './auth.js';
+import type { AppAuth } from './auth.js';
 import { toAuthHeaders } from './auth-headers.js';
 import type {
   AuthSessionResponseDto,
@@ -25,7 +26,10 @@ type SessionState = {
 
 @Injectable()
 export class AuthApiService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly betterAuth: AuthService<AppAuth>,
+  ) {}
 
   async login(
     dto: LoginDto,
@@ -33,7 +37,7 @@ export class AuthApiService {
     response: Response,
   ): Promise<AuthSessionResponseDto> {
     try {
-      const signInResponse = await auth.api.signInEmail({
+      const signInResponse = await this.betterAuth.api.signInEmail({
         body: {
           email: dto.email,
           password: dto.password,
@@ -46,7 +50,7 @@ export class AuthApiService {
       const setCookieHeaders = this.getSetCookieHeaders(signInResponse.headers);
       this.setCookieHeaders(response, setCookieHeaders);
 
-      const session = await auth.api.getSession({
+      const session = await this.betterAuth.api.getSession({
         headers: new Headers({
           cookie: this.toCookieHeader(setCookieHeaders),
         }),
@@ -100,11 +104,13 @@ export class AuthApiService {
     }
 
     try {
-      const setActiveResponse = await auth.api.setActiveOrganization({
-        body: { organizationId: dto.organizationId },
-        headers: fromNodeHeaders(request.headers),
-        asResponse: true,
-      });
+      const setActiveResponse = await this.betterAuth.api.setActiveOrganization(
+        {
+          body: { organizationId: dto.organizationId },
+          headers: fromNodeHeaders(request.headers),
+          asResponse: true,
+        },
+      );
 
       this.setCookieHeaders(
         response,
@@ -124,7 +130,7 @@ export class AuthApiService {
   }
 
   async logout(request: Request, response: Response): Promise<void> {
-    const signOutResponse = await auth.api.signOut({
+    const signOutResponse = await this.betterAuth.api.signOut({
       headers: fromNodeHeaders(request.headers),
       asResponse: true,
     });

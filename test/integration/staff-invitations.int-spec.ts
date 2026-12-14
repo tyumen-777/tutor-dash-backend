@@ -2,7 +2,12 @@ import type { Request, Response } from 'express';
 
 import { OrganizationInvitationsService } from '../../src/api/organization/organization-invitations.service.js';
 import { OrganizationService } from '../../src/api/organization/organization.service.js';
-import { createSchool, createTeacher, useDatabase } from './harness.js';
+import {
+  createSchool,
+  createTeacher,
+  createTestAuth,
+  useDatabase,
+} from './harness.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -16,7 +21,10 @@ function fakeResponse(): Response {
 
 describe('Приглашения сотрудников (реальная база)', () => {
   const { prisma } = useDatabase();
-  const invitations = new OrganizationInvitationsService(prisma);
+  const invitations = new OrganizationInvitationsService(
+    prisma,
+    createTestAuth(prisma),
+  );
   const organization = new OrganizationService(prisma);
 
   it('новый пользователь принимает приглашение и становится админом', async () => {

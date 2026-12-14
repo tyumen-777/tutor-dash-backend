@@ -1,11 +1,9 @@
-import 'dotenv/config';
-
 import { prismaAdapter } from '@better-auth/prisma-adapter';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { betterAuth } from 'better-auth';
 import { organization } from 'better-auth/plugins';
 
-import { PrismaClient } from '../../generated/prisma/client.js';
+import type { Env } from '../../config/index.js';
+import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import {
   accountant,
   admin,
@@ -14,12 +12,6 @@ import {
   owner,
   teacher,
 } from './auth.permissions.js';
-
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL,
-});
-
-export const authPrisma = new PrismaClient({ adapter });
 
 // Организациями и приглашениями управляет наш API (/organization/*,
 // /admin/*), а нативные HTTP-эндпоинты плагина обходят его правила:
@@ -64,88 +56,97 @@ const disabledOrganizationPaths = [
   'update-team',
 ].map((path) => `/organization/${path}`);
 
-const trustedProxies = (process.env.TRUSTED_PROXIES ?? '')
-  .split(',')
-  .map((proxy) => proxy.trim())
-  .filter(Boolean);
+export type AuthConfig = Pick<
+  Env,
+  | 'BETTER_AUTH_URL'
+  | 'BETTER_AUTH_SECRET'
+  | 'FRONTEND_ORIGIN'
+  | 'COOKIE_DOMAIN'
+  | 'TRUSTED_PROXIES'
+>;
 
-const cookieDomain = process.env.COOKIE_DOMAIN?.trim() || undefined;
+/**
+ * Экземпляр better-auth поверх общего PrismaService: у приложения один пул
+ * соединений с БД. Настройки берутся из провалидированного Env.
+ */
+export function createAuth(prisma: PrismaService, config: AuthConfig) {
+  const trustedProxies = config.TRUSTED_PROXIES;
+  const cookieDomain = config.COOKIE_DOMAIN?.trim() || undefined;
 
-export const auth = betterAuth({
-  basePath: '/api/auth',
-  baseURL: process.env.BETTER_AUTH_URL,
-  secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: [process.env.FRONTEND_ORIGIN].filter(
-    (origin): origin is string => Boolean(origin),
-  ),
-  disabledPaths: disabledOrganizationPaths,
-  advanced: {
-    ipAddress: trustedProxies.length > 0 ? { trustedProxies } : undefined,
-    // Фронт (edudash.org) проверяет cookie сессии в proxy.ts, а ставит её
-    // API (api.edudash.org) — без общего домена фронт её не увидит.
-    crossSubDomainCookies: cookieDomain
-      ? { enabled: true, domain: cookieDomain }
-      : undefined,
-  },
-  database: prismaAdapter(authPrisma, {
-    provider: 'postgresql',
-  }),
-  emailAndPassword: {
-    enabled: true,
-    disableSignUp: true,
-    requireEmailVerification: false,
-  },
-  databaseHooks: {
-    session: {
-      create: {
-        // Единственную организацию выбираем сразу; при нескольких
-        // фронт показывает выбор и вызывает POST /auth/active-organization.
-        before: async (session) => {
-          if (session.activeOrganizationId) {
-            return;
-          }
+  return betterAuth({
+    basePath: '/api/auth',
+    baseURL: config.BETTER_AUTH_URL,
+    secret: config.BETTER_AUTH_SECRET,
+    trustedOrigins: [config.FRONTEND_ORIGIN],
+    disabledPaths: disabledOrganizationPaths,
+    advanced: {
+      ipAddress: trustedProxies.length > 0 ? { trustedProxies } : undefined,
+      // Фронт (edudash.org) проверяет cookie сессии в proxy.ts, а ставит её
+      // API (api.edudash.org) — без общего домена фронт её не увидит.
+      crossSubDomainCookies: cookieDomain
+        ? { enabled: true, domain: cookieDomain }
+        : undefined,
+    },
+    database: prismaAdapter(prisma, {
+      provider: 'postgresql',
+    }),
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      requireEmailVerification: false,
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // Единственную организацию выбираем сразу; при нескольких
+          // фронт показывает выбор и вызывает POST /auth/active-organization.
+          before: async (session) => {
+            if (session.activeOrganizationId) {
+              return;
+            }
 
-          const memberships = await authPrisma.member.findMany({
-            where: { userId: session.userId },
-            select: { organizationId: true },
-            take: 2,
-          });
+            const memberships = await prisma.member.findMany({
+              where: { userId: session.userId },
+              select: { organizationId: true },
+              take: 2,
+            });
 
-          if (memberships.length !== 1) {
-            return;
-          }
+            if (memberships.length !== 1) {
+              return;
+            }
 
-          return {
-            data: {
-              ...session,
-              activeOrganizationId: memberships[0].organizationId,
-            },
-          };
+            return {
+              data: {
+                ...session,
+                activeOrganizationId: memberships[0].organizationId,
+              },
+            };
+          },
         },
       },
     },
-  },
-  plugins: [
-    organization({
-      ac: organizationAccessControl,
-      roles: {
-        owner,
-        admin,
-        manager,
-        teacher,
-        accountant,
-      },
-      creatorRole: 'owner',
-      // Школы создаёт только SaaS-админ через POST /admin/organizations
-      allowUserToCreateOrganization: false,
-      teams: {
-        enabled: false,
-      },
-      dynamicAccessControl: {
-        enabled: false,
-      },
-    }),
-  ],
-});
+    plugins: [
+      organization({
+        ac: organizationAccessControl,
+        roles: {
+          owner,
+          admin,
+          manager,
+          teacher,
+          accountant,
+        },
+        creatorRole: 'owner',
+        // Школы создаёт только SaaS-админ через POST /admin/organizations
+        allowUserToCreateOrganization: false,
+        teams: {
+          enabled: false,
+        },
+        dynamicAccessControl: {
+          enabled: false,
+        },
+      }),
+    ],
+  });
+}
 
-export type AppAuth = typeof auth;
+export type AppAuth = ReturnType<typeof createAuth>;

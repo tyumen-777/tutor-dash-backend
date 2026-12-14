@@ -6,13 +6,21 @@ import { EmailSender } from '../../src/api/email/email-sender.js';
 import type { PostboxClient } from '../../src/api/email/postbox-client.js';
 import { OrganizationInvitationsService } from '../../src/api/organization/organization-invitations.service.js';
 import { TeacherAccessService } from '../../src/api/teacher/teacher-access.service.js';
-import { createSchool, createTeacher, useDatabase } from './harness.js';
+import {
+  createSchool,
+  createTeacher,
+  createTestAuth,
+  useDatabase,
+} from './harness.js';
 
 const MINUTE = 60 * 1000;
 
 describe('Письма с приглашениями (реальная база)', () => {
   const { prisma } = useDatabase();
-  const invitations = new OrganizationInvitationsService(prisma);
+  const invitations = new OrganizationInvitationsService(
+    prisma,
+    createTestAuth(prisma),
+  );
   const teacherAccess = new TeacherAccessService(prisma);
 
   function emailsOf(invitationId: string) {

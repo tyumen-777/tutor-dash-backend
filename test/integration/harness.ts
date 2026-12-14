@@ -1,4 +1,7 @@
+import { AuthService } from '@thallesp/nestjs-better-auth';
 import { randomUUID } from 'node:crypto';
+
+import { type AppAuth, createAuth } from '../../src/api/auth/auth.js';
 
 import { DashboardService } from '../../src/api/dashboard/dashboard.service.js';
 import { ExpensesService } from '../../src/api/expense/expenses.service.js';
@@ -41,6 +44,22 @@ export function createHarness() {
 }
 
 export type Harness = ReturnType<typeof createHarness>;
+
+/**
+ * better-auth поверх того же PrismaService, как в приложении. Секрет и адреса
+ * тестовые: cookie сессий в тестах только читаются из ответа.
+ */
+export function createTestAuth(prisma: PrismaService): AuthService<AppAuth> {
+  return new AuthService<AppAuth>({
+    auth: createAuth(prisma, {
+      BETTER_AUTH_URL: 'http://localhost:3000',
+      BETTER_AUTH_SECRET: 'integration-test-secret-integration-test-secret',
+      FRONTEND_ORIGIN: 'http://localhost:5173',
+      COOKIE_DOMAIN: undefined,
+      TRUSTED_PROXIES: [],
+    }),
+  });
+}
 
 /**
  * Подключает базу, замораживает часы на NOW и очищает данные перед каждым
