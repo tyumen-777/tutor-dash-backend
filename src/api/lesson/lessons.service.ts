@@ -117,6 +117,14 @@ export class LessonsService {
     };
     where.status = query.status ?? { not: LessonStatus.DELETED };
 
+    // Расписание стоит на недели вперёд и вытеснило бы из списка историю
+    if (query.upcoming === false) {
+      where.NOT = {
+        status: LessonStatus.SCHEDULED,
+        startsAt: { gt: new Date() },
+      };
+    }
+
     const [
       lessons,
       total,
@@ -1280,6 +1288,7 @@ export class LessonsService {
         (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
       ),
       status: lesson.status,
+      scheduleRuleId: lesson.scheduleRuleId,
       student: lesson.participants[0]?.student ?? null,
       teacher: lesson.teacher,
       teacherRate: lesson.teacherRate?.toFixed(2) ?? null,

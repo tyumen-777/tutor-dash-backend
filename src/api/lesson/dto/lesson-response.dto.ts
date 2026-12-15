@@ -24,6 +24,10 @@ export const lessonResponseSchema = z
       description: 'Lesson status.',
       examples: ['COMPLETED'],
     }),
+    scheduleRuleId: z.uuid().nullable().meta({
+      description:
+        'Weekly schedule rule that created the lesson; null for a single lesson.',
+    }),
     student: z
       .object({
         id: z.uuid().meta({

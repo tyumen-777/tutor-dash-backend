@@ -14,6 +14,7 @@ import { PaymentModule } from './payment/payment.module.js';
 import { PayoutModule } from './payout/payout.module.js';
 import { PeriodLockModule } from './period-lock/period-lock.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { ScheduleModule } from './schedule/schedule.module.js';
 import { StudentModule } from './student/student.module.js';
 import { StudyLevelModule } from './study-level/study-level.module.js';
 import { TeacherModule } from './teacher/teacher.module.js';
@@ -33,6 +34,7 @@ import { TelegramModule } from './telegram/telegram.module.js';
     PeriodLockModule,
     FinanceLogModule,
     LessonModule,
+    ScheduleModule,
     DashboardModule,
     MeModule,
     ProfileModule,

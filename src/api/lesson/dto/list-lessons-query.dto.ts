@@ -40,6 +40,15 @@ export const listLessonsQuerySchema = z
           'true — only lessons included in a teacher payout, false — only lessons not paid out yet.',
         example: 'false',
       }),
+    upcoming: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional()
+      .meta({
+        description:
+          'false — leave out planned lessons that have not started yet.',
+        example: 'false',
+      }),
     limit: z.coerce.number().int().min(1).max(100).default(20).meta({
       description: 'Page size.',
       example: 20,

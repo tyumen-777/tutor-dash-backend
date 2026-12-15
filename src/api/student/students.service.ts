@@ -16,6 +16,10 @@ import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { getStudentBalances } from '../shared/lesson-debt.js';
 import { schoolToday } from '../dashboard/school-date.js';
 import {
+  fillStudentSchedule,
+  pauseStudentSchedule,
+} from '../schedule/student-schedule.js';
+import {
   resolveTeacherScope,
   type TeacherScope,
 } from '../shared/teacher-scope.js';
@@ -379,10 +383,24 @@ export class StudentsService {
     };
 
     try {
-      const updated = await this.prisma.student.update({
-        where: { id },
-        data,
-        include: studentInclude,
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.student.update({
+          where: { id },
+          data,
+          include: studentInclude,
+        });
+
+        // На паузе занятия убираются, при возвращении появляются снова
+        // (форма присылает статус всегда — важна только его смена)
+        if (saved.status !== student.status) {
+          if (saved.status === StudentStatus.PAUSED) {
+            await pauseStudentSchedule(tx, id);
+          } else {
+            await fillStudentSchedule(tx, id);
+          }
+        }
+
+        return saved;
       });
       const lessonsLeft = await this.getLessonsLeft([updated.id]);
 
