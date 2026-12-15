@@ -6,9 +6,11 @@ docker-compose.yml (Dokploy Raw-compose не умеет монтировать �
     python3 monitoring/build_dashboard.py
 
 Пишет dashboards/edudash-backend.json и заменяет блок между маркерами
-DASHBOARD BEGIN / DASHBOARD END в docker-compose.yml.
+DASHBOARD BEGIN / DASHBOARD END в docker-compose.yml. Обновляет метку
+edudash.config-hash: Compose сам не замечает изменений во встроенных configs.
 """
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -170,6 +172,13 @@ ON_OFF = [{"type": "value", "options": {
 
 HTTP = "http_requests_total"
 LAT = "http_request_duration_seconds_bucket"
+DBQ = "db_query_duration_seconds"
+ACQ = "db_pool_acquire_duration_seconds"
+# Виртуальные диски без разделов и служебных устройств
+DISK = 'device!~"loop.*|ram.*|nbd.*|sr.*|dm-.*|md.*"'
+DISK_FREE = "node_filesystem_avail_bytes / node_filesystem_size_bytes"
+MEM_USED = "1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes"
+CPU_USED = f'1 - avg(rate(node_cpu_seconds_total{{mode="idle"}}[{RI}]))'
 
 items = [
     row("API"),
@@ -293,6 +302,126 @@ items = [
                "{{service}} {{method}} · {{result}}")],
        "short", 12, bars=True),
 
+    row("База данных: запросы и пул соединений"),
+    stat("Занято соединений",
+         'sum(db_pool_connections{state="active"}) / sum(db_pool_max_connections)',
+         "percentunit", 4, decimals=0,
+         steps=[(None, "green"), (0.7, "orange"), (0.9, "red")],
+         description="Доля пула (максимум 10 соединений) в момент замера, раз в 15 секунд."),
+    stat("Ждут соединения", "sum(db_pool_waiting_requests)", "short", 4, decimals=0,
+         steps=[(None, "green"), (1, "orange"), (5, "red")],
+         description="Пул занят целиком, запросы стоят в очереди. Через 5 секунд ожидания запрос падает."),
+    stat("Не дождались за час",
+         "sum(increase(db_pool_acquire_errors_total[1h]))", "short", 4, decimals=0,
+         steps=[(None, "green"), (1, "red")],
+         description="Запросы, которые не получили соединение: пул занят или база недоступна."),
+    stat("p95 ожидания соединения",
+         f"histogram_quantile(0.95, sum by (le) (rate({ACQ}_bucket[{RI}])))",
+         "s", 4, steps=[(None, "green"), (0.1, "orange"), (1, "red")],
+         description="Включает открытие нового соединения."),
+    stat("p95 запроса",
+         f"histogram_quantile(0.95, sum by (le) (rate({DBQ}_bucket[{RI}])))",
+         "s", 4, steps=[(None, "green"), (0.1, "orange"), (0.5, "red")],
+         description="Только выполнение SQL, без ожидания соединения."),
+    stat("Ошибки SQL за час",
+         "sum(increase(db_query_errors_total[1h])) or vector(0)", "short", 4, decimals=0,
+         steps=[(None, "green"), (5, "orange"), (50, "red")]),
+
+    ts("Пул соединений",
+       [target("sum by (state) (db_pool_connections)", "{{state}}", ref="A"),
+        target("sum(db_pool_waiting_requests)", "ждут", ref="B"),
+        target("sum(db_pool_max_connections)", "максимум", ref="C")],
+       "short", 12,
+       description="active — заняты или открываются, idle — открыты и свободны."),
+    ts("Ошибки SQL по коду",
+       [target(f"sum by (code) (increase(db_query_errors_total[{RI}]))", "{{code}}")],
+       "short", 12, bars=True, stack=True,
+       description="23505 — нарушена уникальность, 40P01 — взаимная блокировка, "
+                   "57014 — запрос отменён, connection — обрыв связи."),
+
+    ts("p95 запросов по таблицам (топ-10 медленных)",
+       [target(f"topk(10, histogram_quantile(0.95, sum by (le, operation, table) "
+               f"(rate({DBQ}_bucket[{RI}]))))", "{{operation}} {{table}}")],
+       "s", 12, h=9),
+    ts("Время в базе по таблицам (топ-10)",
+       [target(f"topk(10, sum by (operation, table) (rate({DBQ}_sum[{RI}])))",
+               "{{operation}} {{table}}")],
+       "s", 12, h=9,
+       description="Сколько секунд работы базы в секунду даёт каждый вид запросов: "
+                   "видны и редкие медленные, и частые быстрые."),
+    table("Медленные запросы за период (p95, с)",
+          f"sort_desc(histogram_quantile(0.95, sum by (le, operation, table) "
+          f"(increase({DBQ}_bucket[$__range]))) > 0)",
+          12, h=10, unit="s",
+          columns={"operation": "Операция", "table": "Таблица", "Value": "p95"}),
+    table("Частые запросы за период",
+          f"sort_desc(round(sum by (operation, table) (increase({DBQ}_count[$__range]))) > 0)",
+          12, h=10, decimals=0,
+          columns={"operation": "Операция", "table": "Таблица", "Value": "Запросов"}),
+
+    row("Бэкапы базы"),
+    stat("Возраст последнего бэкапа",
+         "time() - max(s3_last_modified_object_date)", "s", 6,
+         steps=[(None, "green"), (26 * 3600, "orange"), (48 * 3600, "red")],
+         description="Сколько прошло с появления последнего файла в хранилище. "
+                     "Пороги — для ежедневного бэкапа."),
+    stat("Размер последнего бэкапа", "max(s3_last_modified_object_size_bytes)", "bytes", 6,
+         steps=[(None, "red"), (1024, "green")],
+         description="Почти ноль или резкое падение — копия пустая или неполная."),
+    stat("Копий в хранилище", "max(s3_objects)", "short", 6, decimals=0,
+         steps=[(None, "red"), (2, "orange"), (7, "green")]),
+    stat("Доступ к хранилищу", 'min(s3_list_success{job="backup"})', "short", 6,
+         mappings=[{"type": "value", "options": {
+             "0": {"text": "Нет", "color": "red", "index": 0},
+             "1": {"text": "Есть", "color": "green", "index": 1},
+         }}],
+         steps=[(None, "red"), (1, "green")],
+         description="«Нет» — не задан или не подходит ключ, либо хранилище недоступно."),
+
+    row("Сервер"),
+    stat("Свободно на диске", f"min({DISK_FREE})", "percentunit", 4, decimals=0,
+         steps=[(None, "red"), (0.1, "orange"), (0.2, "green")],
+         description="Самый заполненный раздел. Без места Postgres перестаёт принимать записи."),
+    stat("Диск заполнится через",
+         "min((node_filesystem_avail_bytes / "
+         "(-deriv(node_filesystem_avail_bytes[6h]) > 0)) < 31536000 "
+         "and count_over_time(node_filesystem_avail_bytes[6h]) > 240)",
+         "s", 4, steps=[(None, "red"), (3 * 86400, "orange"), (14 * 86400, "green")],
+         description="Прогноз по последним 6 часам. Пусто — место не убывает, его хватит больше чем на год или данных меньше часа."),
+    stat("Занято памяти", MEM_USED, "percentunit", 4, decimals=0,
+         steps=[(None, "green"), (0.8, "orange"), (0.9, "red")]),
+    stat("CPU сервера", CPU_USED, "percentunit", 4, decimals=0,
+         steps=[(None, "green"), (0.7, "orange"), (0.9, "red")],
+         description="Среднее по всем ядрам."),
+    stat("Убито из-за памяти за сутки", "increase(node_vmstat_oom_kill[24h])", "short", 4,
+         decimals=0, steps=[(None, "green"), (1, "red")],
+         description="Процессы, которые ядро остановило при нехватке памяти (OOM killer)."),
+    stat("Аптайм сервера", "node_time_seconds - node_boot_time_seconds", "s", 4,
+         steps=[(None, "orange"), (3600, "green")]),
+
+    ts("Занято на диске по разделам",
+       [target(f"1 - {DISK_FREE}", "{{mountpoint}}")],
+       "percentunit", 12, steps=[(None, "green"), (0.9, "red")]),
+    ts("Память сервера",
+       [target("node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes", "занято", ref="A"),
+        target("node_memory_MemTotal_bytes", "всего", ref="B"),
+        target("node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes", "swap занят", ref="C")],
+       "bytes", 12),
+    ts("CPU по видам работы",
+       [target(f'sum by (mode) (rate(node_cpu_seconds_total{{mode!="idle"}}[{RI}])) '
+               '/ scalar(count(node_cpu_seconds_total{mode="idle"}))', "{{mode}}")],
+       "percentunit", 8, stack=True,
+       description="iowait — ожидание диска, steal — время забрал хостинг."),
+    ts("Нагрузка (load average)",
+       [target("node_load1", "1 мин", ref="A"),
+        target("node_load15", "15 мин", ref="B"),
+        target('count(node_cpu_seconds_total{mode="idle"})', "ядер", ref="C")],
+       "short", 8),
+    ts("Занятость дисков",
+       [target(f"rate(node_disk_io_time_seconds_total{{{DISK}}}[{RI}])", "{{device}}")],
+       "percentunit", 8,
+       description="Доля времени, когда диск обрабатывал запросы."),
+
     row("Node.js процесс"),
     stat("Аптайм", 'time() - process_start_time_seconds{job="backend"}', "s", 4,
          steps=[(None, "orange"), (600, "green")],
@@ -328,7 +457,7 @@ items = [
 dashboard = {
     "uid": "edudash-backend",
     "title": "EduDash — бэкенд",
-    "description": "API, очереди Telegram/почты, внешние API, процесс Node.js. "
+    "description": "API, очереди Telegram/почты, внешние API, база, бэкапы, сервер, процесс Node.js. "
                    "Генерируется monitoring/build_dashboard.py — правки в UI не сохраняются.",
     "tags": ["edudash"],
     "timezone": "browser",
@@ -360,5 +489,15 @@ pattern = re.compile(
 if not pattern.search(compose):
     raise SystemExit("DASHBOARD BEGIN/END markers not found in docker-compose.yml")
 compose = pattern.sub(lambda m: m.group(1) + embedded + m.group(2), compose)
+
+# Хэш всего раздела configs: меняется конфиг — меняется метка сервиса,
+# и Compose пересоздаёт Prometheus и Grafana
+configs = compose.split("\nconfigs:\n", 1)[1]
+config_hash = hashlib.sha256(configs.encode()).hexdigest()[:12]
+compose, labels = re.subn(
+    r"(edudash\.config-hash: )'[^']*'", rf"\g<1>'{config_hash}'", compose
+)
+if labels != 2:
+    raise SystemExit("edudash.config-hash labels not found in docker-compose.yml")
 compose_path.write_text(compose)
 print(f"panels: {len(dashboard['panels'])}, json: {len(dashboard_json)} bytes")

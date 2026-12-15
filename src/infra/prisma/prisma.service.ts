@@ -8,6 +8,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import type { PoolConfig } from 'pg';
 
 import { PrismaClient } from '../../generated/prisma/client.js';
+import { InstrumentedPool } from './instrumented-pool.js';
 
 /**
  * Пул соединений с Postgres. По умолчанию pg закрывает соединение после
@@ -36,19 +37,26 @@ export class PrismaService
 {
   private readonly logger = new Logger(PrismaService.name);
 
+  /** Пул соединений: его состояние читают метрики (DatabaseMetrics) */
+  readonly pool: InstrumentedPool;
+
   constructor() {
-    const adapter = new PrismaPg(
-      { connectionString: process.env.DATABASE_URL, ...PG_POOL_CONFIG },
-      {
-        // Пул сам выбрасывает оборванное соединение и откроет новое
-        onPoolError: (error) =>
-          Logger.warn(
-            `Idle database connection failed: ${error.message}`,
-            PrismaService.name,
-          ),
-      },
-    );
+    const pool = new InstrumentedPool({
+      connectionString: process.env.DATABASE_URL,
+      ...PG_POOL_CONFIG,
+    });
+    const adapter = new PrismaPg(pool, {
+      // Пул создаём сами, но закрывает его Prisma в $disconnect
+      disposeExternalPool: true,
+      // Пул сам выбрасывает оборванное соединение и откроет новое
+      onPoolError: (error) =>
+        Logger.warn(
+          `Idle database connection failed: ${error.message}`,
+          PrismaService.name,
+        ),
+    });
     super({ adapter });
+    this.pool = pool;
   }
 
   async onModuleInit() {
