@@ -1,7 +1,7 @@
 import {
   Injectable,
   Logger,
-  OnModuleDestroy,
+  OnApplicationShutdown,
   OnModuleInit,
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -33,7 +33,7 @@ export const PG_POOL_CONFIG = {
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnApplicationShutdown
 {
   private readonly logger = new Logger(PrismaService.name);
 
@@ -70,7 +70,9 @@ export class PrismaService
     }
   }
 
-  async onModuleDestroy() {
+  // Не onModuleDestroy: в нём фоновые отправки ещё сохраняют результат,
+  // а HTTP-сервер заканчивает начатые запросы
+  async onApplicationShutdown() {
     try {
       await this.$disconnect();
       this.logger.log('Database disconnected successfully');

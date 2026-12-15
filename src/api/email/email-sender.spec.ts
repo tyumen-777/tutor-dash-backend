@@ -18,7 +18,8 @@ const pending = {
   userId: null,
   secret: null,
   to: 'anna@example.com',
-  attempts: 0,
+  // Попытку засчитывает сам запрос, который забирает письмо
+  attempts: 1,
 };
 
 function invitation(overrides: Record<string, unknown> = {}) {
@@ -39,13 +40,10 @@ function setup(
   found: ReturnType<typeof invitation> | null = invitation(),
 ) {
   const update = vi.fn();
-  const tx = {
-    $queryRaw: vi.fn().mockResolvedValue([pending]),
-    invitation: { findUnique: vi.fn().mockResolvedValue(found) },
-    emailMessage: { update },
-  };
   const prisma = {
-    $transaction: (fn: (client: typeof tx) => Promise<void>) => fn(tx),
+    $queryRaw: vi.fn().mockResolvedValueOnce([pending]).mockResolvedValue([]),
+    invitation: { findUnique: vi.fn().mockResolvedValue(found) },
+    emailMessage: { updateMany: update },
   } as unknown as PrismaService;
   const postbox = { isEnabled: true, send } as unknown as PostboxClient;
   const config = {
@@ -109,8 +107,8 @@ describe('EmailSender', () => {
     await sender.tick();
 
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'email-1' },
-      data: expect.objectContaining({ status: 'PENDING', attempts: 1 }),
+      where: { id: 'email-1', status: 'PENDING' },
+      data: expect.objectContaining({ status: 'PENDING' }),
     });
   });
 
@@ -122,7 +120,7 @@ describe('EmailSender', () => {
     await sender.tick();
 
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'email-1' },
+      where: { id: 'email-1', status: 'PENDING' },
       data: expect.objectContaining({ status: 'FAILED' }),
     });
   });
@@ -135,7 +133,7 @@ describe('EmailSender', () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'email-1' },
+      where: { id: 'email-1', status: 'PENDING' },
       data: { status: 'CANCELED', secret: null },
     });
   });

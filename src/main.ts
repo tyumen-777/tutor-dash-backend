@@ -35,7 +35,7 @@ async function bootstrap() {
 
   app.useGlobalPipes(new StandardSchemaValidationPipe());
 
-  // SIGTERM закрывает соединения с БД через onModuleDestroy
+  // SIGTERM закрывает соединения с БД через onApplicationShutdown
   app.enableShutdownHooks();
 
   const isProduction =

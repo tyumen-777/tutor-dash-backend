@@ -2,9 +2,10 @@ import {
   Injectable,
   Logger,
   OnApplicationBootstrap,
-  OnApplicationShutdown,
+  OnModuleDestroy,
 } from '@nestjs/common';
 
+import type { Prisma } from '../../generated/prisma/client.js';
 import {
   NotificationStatus,
   type NotificationType,
@@ -19,26 +20,34 @@ const BATCH_SIZE = 25;
 // Telegram: не больше ~30 сообщений в секунду на бота
 const SEND_INTERVAL_MS = 50;
 const MAX_ATTEMPTS = 5;
+// Заметно больше таймаута запроса к Telegram (15 с)
+const CLAIM_MS = 5 * 60_000;
 
 type PendingNotification = {
   id: string;
   chatId: bigint;
   type: NotificationType;
   text: string;
+  // Вместе с текущей попыткой
   attempts: number;
 };
 
 /**
- * Фоновая отправка очереди Notification. Несколько инстансов API не
- * отправят одно сообщение дважды: строки забираются FOR UPDATE SKIP LOCKED.
+ * Фоновая отправка очереди Notification. Сообщения берутся по одному, и
+ * результат сохраняется сразу после отправки: сбой не откатит отметки
+ * об уже отправленных. Несколько инстансов API не отправят одно сообщение
+ * дважды: строка забирается FOR UPDATE SKIP LOCKED и откладывается на
+ * CLAIM_MS. Если процесс упал между отправкой и сохранением, сообщение
+ * повторится через это время, но не больше MAX_ATTEMPTS раз.
  */
 @Injectable()
 export class NotificationSender
-  implements OnApplicationBootstrap, OnApplicationShutdown
+  implements OnApplicationBootstrap, OnModuleDestroy
 {
   private readonly logger = new Logger(NotificationSender.name);
   private timer: NodeJS.Timeout | undefined;
-  private running = false;
+  private current: Promise<void> | undefined;
+  private stopping = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -59,105 +68,142 @@ export class NotificationSender
     this.timer = setInterval(() => void this.tick(), TICK_MS);
   }
 
-  onApplicationShutdown(): void {
+  /**
+   * Дожидается сообщения, которое отправляется прямо сейчас, чтобы сохранить
+   * результат. PrismaService отключается от базы позже, в onApplicationShutdown.
+   */
+  async onModuleDestroy(): Promise<void> {
+    this.stopping = true;
     clearInterval(this.timer);
+    await this.current;
   }
 
-  async tick(): Promise<void> {
-    if (this.running) {
-      return;
-    }
+  tick(): Promise<void> {
+    this.current ??= this.run().finally(() => {
+      this.current = undefined;
+    });
 
-    this.running = true;
+    return this.current;
+  }
 
+  private async run(): Promise<void> {
     try {
-      await this.prisma.$transaction(
-        async (tx) => {
-          const batch = await tx.$queryRaw<PendingNotification[]>`
-            SELECT "id", "chatId", "type", "text", "attempts"
-            FROM "notifications"
-            WHERE "status" = 'PENDING' AND "sendAt" <= now()
-            ORDER BY "sendAt"
-            LIMIT ${BATCH_SIZE}
-            FOR UPDATE SKIP LOCKED`;
+      for (let i = 0; i < BATCH_SIZE && !this.stopping; i += 1) {
+        const notification = await this.claim();
 
-          for (const notification of batch) {
-            await this.send(tx, notification);
-            await new Promise((resolve) =>
-              setTimeout(resolve, SEND_INTERVAL_MS),
-            );
-          }
-        },
-        { timeout: 60_000 },
-      );
-      this.metrics.outboxLastTick.setToCurrentTime({ queue: 'telegram' });
+        this.metrics.outboxLastTick.setToCurrentTime({ queue: 'telegram' });
+
+        if (!notification) {
+          return;
+        }
+
+        await this.send(notification);
+        await new Promise((resolve) => setTimeout(resolve, SEND_INTERVAL_MS));
+      }
     } catch (error) {
       this.metrics.outboxTickErrors.inc({ queue: 'telegram' });
       this.logger.error('Failed to send notifications', error);
-    } finally {
-      this.running = false;
     }
   }
 
-  private async send(
-    tx: Pick<PrismaService, 'notification' | 'telegramLink'>,
-    notification: PendingNotification,
-  ): Promise<void> {
+  /**
+   * Забирает следующее сообщение: засчитывает попытку и откладывает строку,
+   * чтобы её не взял другой инстанс, пока идёт отправка.
+   */
+  private async claim(): Promise<PendingNotification | undefined> {
+    // Время приложения, а не базы: по нему же назначаются повторы
+    const now = new Date();
+    const claimedUntil = new Date(now.getTime() + CLAIM_MS);
+    const [notification] = await this.prisma.$queryRaw<PendingNotification[]>`
+      UPDATE "notifications"
+      SET "attempts" = "attempts" + 1,
+          "sendAt" = ${claimedUntil}
+      WHERE "id" = (
+        SELECT "id"
+        FROM "notifications"
+        WHERE "status" = 'PENDING' AND "sendAt" <= ${now}
+        ORDER BY "sendAt"
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING "id", "chatId", "type", "text", "attempts"`;
+
+    return notification;
+  }
+
+  private async send(notification: PendingNotification): Promise<void> {
+    // Все попытки уже сделаны, но результат последней не сохранился
+    if (notification.attempts > MAX_ATTEMPTS) {
+      await this.save(notification, {
+        status: NotificationStatus.FAILED,
+        attempts: MAX_ATTEMPTS,
+      });
+      this.countSend(notification, 'failed');
+      return;
+    }
+
     try {
       await this.telegram.sendMessage(notification.chatId, notification.text);
-      await tx.notification.update({
-        where: { id: notification.id },
-        data: {
-          status: NotificationStatus.SENT,
-          sentAt: new Date(),
-          attempts: { increment: 1 },
-          lastError: null,
-        },
-      });
-      this.countSend(notification, 'sent');
     } catch (error) {
-      const attempts = notification.attempts + 1;
-      const message = error instanceof Error ? error.message : String(error);
-
-      // Бот заблокирован: отключаем чат, повторять бессмысленно
-      if (error instanceof TelegramApiError && error.isChatUnavailable) {
-        await tx.telegramLink.deleteMany({
-          where: { chatId: notification.chatId },
-        });
-        await tx.notification.update({
-          where: { id: notification.id },
-          data: {
-            status: NotificationStatus.FAILED,
-            attempts,
-            lastError: message,
-          },
-        });
-        this.countSend(notification, 'failed');
-        return;
-      }
-
-      // 429 не считается попыткой: ждём, сколько попросил Telegram
-      const isRateLimited =
-        error instanceof TelegramApiError && error.retryAfter !== undefined;
-      const failed = !isRateLimited && attempts >= MAX_ATTEMPTS;
-      const delay = isRateLimited
-        ? (error as TelegramApiError).retryAfter! * 1000
-        : retryDelayMs(attempts);
-
-      this.logger.warn(`Notification ${notification.id}: ${message}`);
-      await tx.notification.update({
-        where: { id: notification.id },
-        data: {
-          status: failed
-            ? NotificationStatus.FAILED
-            : NotificationStatus.PENDING,
-          attempts: isRateLimited ? notification.attempts : attempts,
-          sendAt: new Date(Date.now() + delay),
-          lastError: message,
-        },
-      });
-      this.countSend(notification, failed ? 'failed' : 'retry');
+      await this.handleSendError(notification, error);
+      return;
     }
+
+    // Вне try: ошибка базы — не ошибка отправки, сообщение уже ушло
+    await this.save(notification, {
+      status: NotificationStatus.SENT,
+      sentAt: new Date(),
+      lastError: null,
+    });
+    this.countSend(notification, 'sent');
+  }
+
+  private async handleSendError(
+    notification: PendingNotification,
+    error: unknown,
+  ): Promise<void> {
+    const { attempts } = notification;
+    const message = error instanceof Error ? error.message : String(error);
+
+    // Бот заблокирован: отключаем чат, повторять бессмысленно
+    if (error instanceof TelegramApiError && error.isChatUnavailable) {
+      await this.prisma.telegramLink.deleteMany({
+        where: { chatId: notification.chatId },
+      });
+      await this.save(notification, {
+        status: NotificationStatus.FAILED,
+        lastError: message,
+      });
+      this.countSend(notification, 'failed');
+      return;
+    }
+
+    // 429 не считается попыткой: ждём, сколько попросил Telegram
+    const retryAfter =
+      error instanceof TelegramApiError ? error.retryAfter : undefined;
+    const isRateLimited = retryAfter !== undefined;
+    const failed = !isRateLimited && attempts >= MAX_ATTEMPTS;
+    const delay = isRateLimited ? retryAfter * 1000 : retryDelayMs(attempts);
+
+    this.logger.warn(`Notification ${notification.id}: ${message}`);
+    await this.save(notification, {
+      status: failed ? NotificationStatus.FAILED : NotificationStatus.PENDING,
+      attempts: isRateLimited ? attempts - 1 : attempts,
+      sendAt: new Date(Date.now() + delay),
+      lastError: message,
+    });
+    this.countSend(notification, failed ? 'failed' : 'retry');
+  }
+
+  // updateMany: строку могли удалить вместе со школой, пока шла отправка
+  private async save(
+    notification: PendingNotification,
+    data: Prisma.NotificationUpdateManyMutationInput,
+  ): Promise<void> {
+    await this.prisma.notification.updateMany({
+      where: { id: notification.id },
+      data,
+    });
   }
 
   private countSend(notification: PendingNotification, result: string): void {
