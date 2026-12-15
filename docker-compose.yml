@@ -3,7 +3,7 @@ name: tutor-dash
 services:
   postgres:
     container_name: postgres
-    image: postgres:17.4-alpine
+    image: postgres:18.7-alpine
     restart: always
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
@@ -12,12 +12,12 @@ services:
     ports:
       - 5432:5432
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres18_data:/var/lib/postgresql
     networks:
       - tutor-dash-backend
 
 volumes:
-  postgres_data:
+  postgres18_data:
 
 networks:
   tutor-dash-backend:

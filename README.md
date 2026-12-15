@@ -8,7 +8,7 @@ API для CRM школ иностранных языков. Отдаёт фро
 ## Стек
 
 - [NestJS](https://nestjs.com/) 12 (Express), TypeScript, ESM
-- [PostgreSQL](https://www.postgresql.org/) 17 + [Prisma](https://www.prisma.io/) 7 (адаптер `@prisma/adapter-pg`)
+- [PostgreSQL](https://www.postgresql.org/) 18 + [Prisma](https://www.prisma.io/) 7 (адаптер `@prisma/adapter-pg`)
 - [Better Auth](https://www.better-auth.com/) — сессии в cookie, плагин организаций и ролей
 - [Zod](https://zod.dev/) — валидация DTO и переменных окружения, OpenAPI через `zod-openapi`
 - Swagger UI (`@nestjs/swagger`), `helmet`, `@nestjs/throttler` (rate limit)

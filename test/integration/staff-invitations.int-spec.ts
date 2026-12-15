@@ -43,6 +43,9 @@ describe('Приглашения сотрудников (реальная баз
       }),
     ]);
 
+    // Часы в тестах стоят: без сдвига createdAt владельца и админа совпадут,
+    // а порядок равных значений Postgres не гарантирует
+    vi.setSystemTime(Date.now() + 60_000);
     await invitations.acceptInvitation(
       invitation.id,
       { name: 'Админ', password: 'password123' },
