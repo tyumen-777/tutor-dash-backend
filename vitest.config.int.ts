@@ -1,13 +1,12 @@
 import 'dotenv/config';
 
 import { defineConfig } from 'vitest/config';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { testDatabaseUrl } from './test/integration/db-url.js';
 
 // Интеграционные тесты: сервисы + настоящий Postgres (см. test/integration/db-url.ts)
 export default defineConfig({
-  plugins: [tsconfigPaths()],
+  resolve: { tsconfigPaths: true },
   test: {
     globals: true,
     root: './',
