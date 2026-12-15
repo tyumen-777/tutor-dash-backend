@@ -74,7 +74,7 @@ export const lessonResponseSchema = z
       }),
     attendance: lessonAttendanceSchema.nullable().meta({
       description:
-        'Whether the student attended or missed the lesson; null for lessons without a student.',
+        'Whether the student attended or missed the lesson; null while the lesson is planned.',
       examples: ['MISSED'],
     }),
     missedPayShare: z

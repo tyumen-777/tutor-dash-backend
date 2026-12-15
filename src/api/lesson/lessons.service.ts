@@ -25,6 +25,15 @@ import type { CancelLessonDto } from './dto/cancel-lesson.dto.js';
 import type { CreateLessonDto } from './dto/create-lesson.dto.js';
 import type { DeleteLessonDto } from './dto/delete-lesson.dto.js';
 import type { ListLessonsQueryDto } from './dto/list-lessons-query.dto.js';
+import type {
+  LessonCalendarQueryDto,
+  LessonCalendarResponseDto,
+} from './dto/lesson-calendar.dto.js';
+import type {
+  CompleteLessonDto,
+  RescheduleLessonDto,
+  ScheduleLessonDto,
+} from './dto/schedule-lesson.dto.js';
 import type { UpdateLessonDto } from './dto/update-lesson.dto.js';
 import type {
   LessonListResponseDto,
@@ -269,9 +278,6 @@ export class LessonsService {
 
         await lockStudent(tx, dto.studentId);
 
-        // Без оплаченного остатка занятие проводится в долг
-        const subscriptionId = await this.deductLesson(tx, dto.studentId);
-
         const created = await tx.lesson.create({
           data: {
             organizationId,
@@ -302,28 +308,12 @@ export class LessonsService {
           },
         });
 
-        if (subscriptionId) {
-          await tx.subscriptionUsage.create({
-            data: {
-              organizationId,
-              subscriptionId,
-              studentId: dto.studentId,
-              lessonId: created.id,
-              type: SubscriptionUsageType.LESSON,
-              lessonsDelta: -1,
-              createdByUserId: session.user.id,
-            },
-          });
-        } else {
-          await tx.lessonDebt.create({
-            data: {
-              organizationId,
-              studentId: dto.studentId,
-              lessonId: created.id,
-              createdByUserId: session.user.id,
-            },
-          });
-        }
+        await this.chargeStudent(tx, {
+          organizationId,
+          studentId: dto.studentId,
+          lessonId: created.id,
+          userId: session.user.id,
+        });
 
         const held = await tx.lesson.findUniqueOrThrow({
           where: { id: created.id },
@@ -350,6 +340,298 @@ export class LessonsService {
     }
 
     return this.toLessonResponse(lesson);
+  }
+
+  /** Занятия календаря: запланированные и проведённые, без отменённых. */
+  async getCalendar(
+    session: OrganizationSession,
+    query: LessonCalendarQueryDto,
+  ): Promise<LessonCalendarResponseDto> {
+    const organizationId = this.getOrganizationId(session);
+    const scope = await this.getScope(organizationId, session);
+    const { timezone } = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { timezone: true },
+    });
+    const where: Prisma.LessonWhereInput = {
+      organizationId,
+      // Преподаватель видит только свои занятия, какой бы фильтр ни прислал
+      teacherId: scope?.teacherId ?? query.teacherId,
+    };
+
+    const [lessons, unmarked] = await this.prisma.$transaction([
+      this.prisma.lesson.findMany({
+        where: {
+          ...where,
+          status: { in: [LessonStatus.SCHEDULED, LessonStatus.COMPLETED] },
+          startsAt: {
+            gte: this.startOfDay(query.from, timezone),
+            lt: this.startOfDay(this.nextDay(query.to), timezone),
+          },
+        },
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+        include: lessonInclude,
+      }),
+      this.prisma.lesson.aggregate({
+        where: {
+          ...where,
+          status: LessonStatus.SCHEDULED,
+          endsAt: { lte: new Date() },
+        },
+        _count: { _all: true },
+        _min: { startsAt: true },
+      }),
+    ]);
+
+    return {
+      items: lessons.map((lesson) => this.toLessonResponse(lesson)),
+      unmarked: {
+        count: unmarked._count._all,
+        oldestStartsAt: unmarked._min.startsAt?.toISOString() ?? null,
+      },
+    };
+  }
+
+  /** Планирует занятие. Списание и начисление — только при отметке. */
+  async scheduleLesson(
+    session: OrganizationSession,
+    dto: ScheduleLessonDto,
+  ): Promise<LessonResponseDto> {
+    const organizationId = this.getOrganizationId(session);
+    const startsAt = this.parsePlannedStart(dto.startsAt);
+
+    const student = await this.prisma.student.findFirst({
+      where: { id: dto.studentId, organizationId },
+      select: { status: true },
+    });
+
+    if (!student) {
+      throw new BadRequestException('Student not found');
+    }
+
+    if (student.status === StudentStatus.ARCHIVED) {
+      throw new BadRequestException('Student is archived');
+    }
+
+    await this.assertActiveTeacher(organizationId, dto.teacherId);
+    await this.assertSchoolDuration(organizationId, dto.durationMin);
+
+    const lesson = await this.withOverlapError(() =>
+      this.prisma.lesson.create({
+        data: {
+          organizationId,
+          teacherId: dto.teacherId,
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + dto.durationMin * MINUTE_MS),
+          status: LessonStatus.SCHEDULED,
+          topic: dto.topic || null,
+          participants: {
+            create: { organizationId, studentId: dto.studentId },
+          },
+        },
+        include: lessonInclude,
+      }),
+    );
+
+    return this.toLessonResponse(lesson);
+  }
+
+  /**
+   * Отмечает запланированное занятие проведённым или пропущенным. С этого
+   * момента оно ничем не отличается от внесённого по факту: списание или
+   * долг, начисление по текущей ставке, уведомления.
+   */
+  async completeLesson(
+    session: OrganizationSession,
+    id: string,
+    dto: CompleteLessonDto,
+  ): Promise<LessonResponseDto> {
+    const organizationId = this.getOrganizationId(session);
+    const scope = await this.getScope(organizationId, session);
+    const { startsAt } = await this.findLesson(organizationId, id, scope);
+
+    if (startsAt.getTime() > Date.now()) {
+      throw new BadRequestException('Lesson has not started yet');
+    }
+
+    const missed = dto.attendance === AttendanceStatus.MISSED;
+
+    const held = await this.prisma.$transaction(async (tx) => {
+      await assertPeriodsOpen(tx, organizationId, [startsAt]);
+
+      // Статус в условии: второе нажатие или параллельная отмена не пройдут.
+      // Строка занятия блокируется раньше ученика — как в cancelLesson
+      const { count } = await tx.lesson.updateMany({
+        where: {
+          id,
+          organizationId,
+          status: LessonStatus.SCHEDULED,
+          startsAt,
+          teacherId: scope?.teacherId,
+        },
+        data: { status: LessonStatus.COMPLETED, completedAt: new Date() },
+      });
+
+      if (count === 0) {
+        throw this.notPlannedException();
+      }
+
+      const lesson = await tx.lesson.findUniqueOrThrow({
+        where: { id },
+        select: {
+          startsAt: true,
+          endsAt: true,
+          teacher: { select: { hourlyRate: true } },
+          participants: { select: { studentId: true } },
+          organization: {
+            select: {
+              missedLessonPayNumerator: true,
+              missedLessonPayDenominator: true,
+            },
+          },
+        },
+      });
+      const missedPayShare = missed
+        ? this.organizationMissedShare(lesson.organization)
+        : null;
+      const { hourlyRate } = lesson.teacher;
+
+      await tx.lesson.update({
+        where: { id },
+        data: {
+          teacherRate: hourlyRate,
+          teacherPay: calculateTeacherPay(
+            hourlyRate,
+            Math.round(
+              (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
+            ),
+            missedPayShare,
+          ),
+          missedPayNumerator: missedPayShare?.numerator ?? null,
+          missedPayDenominator: missedPayShare?.denominator ?? null,
+          topic: dto.topic === undefined ? undefined : dto.topic || null,
+          homework:
+            dto.homework === undefined ? undefined : dto.homework || null,
+        },
+      });
+      await tx.lessonParticipant.updateMany({
+        where: { lessonId: id },
+        data: { attendance: dto.attendance },
+      });
+
+      for (const { studentId } of lesson.participants) {
+        await lockStudent(tx, studentId);
+        await this.chargeStudent(tx, {
+          organizationId,
+          studentId,
+          lessonId: id,
+          userId: session.user.id,
+        });
+      }
+
+      const result = await tx.lesson.findUniqueOrThrow({
+        where: { id },
+        include: lessonInclude,
+      });
+
+      for (const { studentId } of lesson.participants) {
+        await enqueueLessonHeldNotifications(tx, organizationId, studentId, {
+          ...result,
+          missed,
+        });
+      }
+
+      return result;
+    });
+
+    return this.toLessonResponse(held);
+  }
+
+  /**
+   * Переносит запланированное занятие: исходное остаётся в истории со
+   * статусом «Перенесено», на новое время создаётся новое. Возвращает новое.
+   */
+  async rescheduleLesson(
+    session: OrganizationSession,
+    id: string,
+    dto: RescheduleLessonDto,
+  ): Promise<LessonResponseDto> {
+    const organizationId = this.getOrganizationId(session);
+    const lesson = await this.findLesson(organizationId, id);
+    const startsAt = this.parsePlannedStart(dto.startsAt);
+    const currentDurationMin = Math.round(
+      (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
+    );
+    const durationMin = dto.durationMin ?? currentDurationMin;
+    const teacherId = dto.teacherId ?? lesson.teacherId;
+
+    await this.assertActiveTeacher(organizationId, teacherId);
+
+    // Прежнюю длительность школа могла отключить — перенос её не меняет
+    if (durationMin !== currentDurationMin) {
+      await this.assertSchoolDuration(organizationId, durationMin);
+    }
+
+    const moved = await this.withOverlapError(() =>
+      this.prisma.$transaction(async (tx) => {
+        // Сначала освобождаем прежнее время: новое может с ним пересекаться
+        const { count } = await tx.lesson.updateMany({
+          where: { id, organizationId, status: LessonStatus.SCHEDULED },
+          data: { status: LessonStatus.RESCHEDULED },
+        });
+
+        if (count === 0) {
+          throw this.notPlannedException();
+        }
+
+        return tx.lesson.create({
+          data: {
+            organizationId,
+            teacherId,
+            startsAt,
+            endsAt: new Date(startsAt.getTime() + durationMin * MINUTE_MS),
+            status: LessonStatus.SCHEDULED,
+            rescheduledFromId: id,
+            meetingUrl: lesson.meetingUrl,
+            topic: lesson.topic,
+            participants: {
+              create: lesson.participants.map(({ student }) => ({
+                organizationId,
+                studentId: student.id,
+              })),
+            },
+          },
+          include: lessonInclude,
+        });
+      }),
+    );
+
+    return this.toLessonResponse(moved);
+  }
+
+  // Списания и начисления ещё не было, поэтому закрытый месяц не мешает
+  private async cancelScheduledLesson(
+    id: string,
+    dto: CancelLessonDto,
+  ): Promise<LessonResponseDto> {
+    const { count } = await this.prisma.lesson.updateMany({
+      where: { id, status: LessonStatus.SCHEDULED },
+      data: {
+        status: LessonStatus.CANCELED,
+        cancelReason: dto.reason ?? null,
+      },
+    });
+
+    if (count === 0) {
+      throw this.notPlannedException();
+    }
+
+    return this.toLessonResponse(
+      await this.prisma.lesson.findUniqueOrThrow({
+        where: { id },
+        include: lessonInclude,
+      }),
+    );
   }
 
   async updateLesson(
@@ -533,6 +815,10 @@ export class LessonsService {
       throw this.paidOutException();
     }
 
+    if (lesson.status === LessonStatus.SCHEDULED) {
+      return this.cancelScheduledLesson(lesson.id, dto);
+    }
+
     const canceled = await this.prisma.$transaction(async (tx) => {
       await assertPeriodsOpen(tx, organizationId, [lesson.startsAt]);
 
@@ -706,11 +992,65 @@ export class LessonsService {
     }
   }
 
-  /**
-   * Списывает одно занятие с самого раннего активного пакета ученика (FIFO).
-   * Возвращает null, если оплаченных занятий нет — тогда занятие идёт в долг.
-   * Вызывающий код держит lockStudent.
-   */
+  private parsePlannedStart(value: string): Date {
+    const startsAt = new Date(value);
+
+    if (startsAt.getTime() <= Date.now()) {
+      throw new BadRequestException('startsAt must be in the future');
+    }
+
+    return startsAt;
+  }
+
+  private async assertActiveTeacher(
+    organizationId: string,
+    teacherId: string,
+  ): Promise<void> {
+    const teacher = await this.prisma.teacher.findFirst({
+      where: { id: teacherId, organizationId },
+      select: { isActive: true },
+    });
+
+    if (!teacher) {
+      throw new BadRequestException('Teacher not found');
+    }
+
+    if (!teacher.isActive) {
+      throw new BadRequestException('Teacher is archived');
+    }
+  }
+
+  private async assertSchoolDuration(
+    organizationId: string,
+    durationMin: number,
+  ): Promise<void> {
+    const { lessonDurations } =
+      await this.prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { lessonDurations: true },
+      });
+
+    this.assertDurationEnabled(durationMin, lessonDurations);
+  }
+
+  private async withOverlapError<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (this.isTeacherOverlapError(error)) {
+        throw new ConflictException(
+          'Teacher already has a lesson at this time',
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  private notPlannedException(): ConflictException {
+    return new ConflictException('Lesson is no longer planned');
+  }
+
   private assertDurationEnabled(
     durationMin: number,
     lessonDurations: number[],
@@ -722,6 +1062,56 @@ export class LessonsService {
     }
   }
 
+  /**
+   * Списывает проведённое занятие у ученика, а без оплаченного остатка
+   * записывает его в долг. Вызывающий код держит lockStudent.
+   */
+  private async chargeStudent(
+    tx: Prisma.TransactionClient,
+    {
+      organizationId,
+      studentId,
+      lessonId,
+      userId,
+    }: {
+      organizationId: string;
+      studentId: string;
+      lessonId: string;
+      userId: string;
+    },
+  ): Promise<void> {
+    const subscriptionId = await this.deductLesson(tx, studentId);
+
+    if (!subscriptionId) {
+      await tx.lessonDebt.create({
+        data: {
+          organizationId,
+          studentId,
+          lessonId,
+          createdByUserId: userId,
+        },
+      });
+      return;
+    }
+
+    await tx.subscriptionUsage.create({
+      data: {
+        organizationId,
+        subscriptionId,
+        studentId,
+        lessonId,
+        type: SubscriptionUsageType.LESSON,
+        lessonsDelta: -1,
+        createdByUserId: userId,
+      },
+    });
+  }
+
+  /**
+   * Списывает одно занятие с самого раннего активного пакета ученика (FIFO).
+   * Возвращает null, если оплаченных занятий нет — тогда занятие идёт в долг.
+   * Вызывающий код держит lockStudent.
+   */
   private async deductLesson(
     tx: Prisma.TransactionClient,
     studentId: string,
@@ -878,8 +1268,8 @@ export class LessonsService {
       return 'MISSED';
     }
 
-    // PLANNED появится с расписанием; сейчас внесённое занятие — проведённое
-    return attendance ? 'ATTENDED' : null;
+    // PLANNED — занятие ещё не отмечено
+    return attendance === AttendanceStatus.ATTENDED ? 'ATTENDED' : null;
   }
 
   private toLessonResponse(lesson: LessonWithRelations): LessonResponseDto {

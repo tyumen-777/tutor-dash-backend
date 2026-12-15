@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -31,6 +33,12 @@ import {
   type DeleteLessonDto,
 } from './dto/delete-lesson.dto.js';
 import {
+  lessonCalendarQuerySchema,
+  type LessonCalendarQueryDto,
+  lessonCalendarResponseSchema,
+  type LessonCalendarResponseDto,
+} from './dto/lesson-calendar.dto.js';
+import {
   lessonListResponseSchema,
   type LessonListResponseDto,
   lessonResponseSchema,
@@ -40,6 +48,14 @@ import {
   listLessonsQuerySchema,
   type ListLessonsQueryDto,
 } from './dto/list-lessons-query.dto.js';
+import {
+  completeLessonSchema,
+  type CompleteLessonDto,
+  rescheduleLessonSchema,
+  type RescheduleLessonDto,
+  scheduleLessonSchema,
+  type ScheduleLessonDto,
+} from './dto/schedule-lesson.dto.js';
 import {
   updateLessonSchema,
   type UpdateLessonDto,
@@ -67,6 +83,25 @@ export class LessonsController {
     @Query({ schema: listLessonsQuerySchema }) query: ListLessonsQueryDto,
   ): Promise<LessonListResponseDto> {
     return this.lessonsService.listLessons(session, query);
+  }
+
+  // Объявлен до :id, иначе calendar попал бы в параметр
+  @OrgAccess(['owner', 'admin', 'manager', 'accountant', 'teacher'])
+  @Get('calendar')
+  @ApiOperation({
+    summary: 'Календарь занятий',
+    description:
+      'Возвращает запланированные и проведённые занятия за период до 42 дней и число прошедших занятий без отметки. Преподаватель видит только свои занятия.',
+  })
+  @ApiOkResponse({
+    description: 'Занятия периода от ранних к поздним.',
+    standardSchema: lessonCalendarResponseSchema,
+  })
+  getCalendar(
+    @Session() session: UserSession,
+    @Query({ schema: lessonCalendarQuerySchema }) query: LessonCalendarQueryDto,
+  ): Promise<LessonCalendarResponseDto> {
+    return this.lessonsService.getCalendar(session, query);
   }
 
   @OrgAccess(['owner', 'admin', 'manager', 'accountant', 'teacher'])
@@ -113,6 +148,85 @@ export class LessonsController {
     return this.lessonsService.createLesson(session, body);
   }
 
+  @OrgAccess(['owner', 'admin', 'manager'])
+  @Post('schedule')
+  @ApiOperation({
+    summary: 'Планирование занятия',
+    description:
+      'Создаёт будущее занятие со статусом «Запланировано». У ученика ничего не списывается, преподавателю ничего не начисляется, пока занятие не отмечено.',
+  })
+  @ApiCreatedResponse({
+    description: 'Занятие запланировано.',
+    standardSchema: lessonResponseSchema,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Ученик или преподаватель не найден либо в архиве, время уже прошло или длительность не включена в школе.',
+  })
+  @ApiConflictResponse({
+    description: 'У преподавателя уже есть занятие в это время.',
+  })
+  scheduleLesson(
+    @Session() session: UserSession,
+    @Body({ schema: scheduleLessonSchema }) body: ScheduleLessonDto,
+  ): Promise<LessonResponseDto> {
+    return this.lessonsService.scheduleLesson(session, body);
+  }
+
+  @OrgAccess(['owner', 'admin', 'manager', 'teacher'])
+  @Post(':id/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Отметка запланированного занятия',
+    description:
+      'Отмечает начавшееся или прошедшее занятие проведённым либо пропущенным: списывает занятие у ученика (или записывает в долг) и начисляет оплату преподавателю. Преподаватель отмечает только свои занятия.',
+  })
+  @ApiOkResponse({
+    description: 'Занятие отмечено.',
+    standardSchema: lessonResponseSchema,
+  })
+  @ApiBadRequestResponse({ description: 'Занятие ещё не началось.' })
+  @ApiNotFoundResponse({ description: 'Занятие не найдено.' })
+  @ApiConflictResponse({
+    description: 'Занятие уже отмечено, перенесено или отменено.',
+  })
+  completeLesson(
+    @Session() session: UserSession,
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: completeLessonSchema }) body: CompleteLessonDto,
+  ): Promise<LessonResponseDto> {
+    return this.lessonsService.completeLesson(session, id, body);
+  }
+
+  @OrgAccess(['owner', 'admin', 'manager'])
+  @Post(':id/reschedule')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Перенос запланированного занятия',
+    description:
+      'Исходное занятие получает статус «Перенесено», на новое время создаётся новое запланированное занятие. Можно сменить преподавателя и длительность.',
+  })
+  @ApiOkResponse({
+    description: 'Новое запланированное занятие.',
+    standardSchema: lessonResponseSchema,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Преподаватель не найден либо в архиве, или новое время уже прошло.',
+  })
+  @ApiNotFoundResponse({ description: 'Занятие не найдено.' })
+  @ApiConflictResponse({
+    description:
+      'Занятие уже отмечено или отменено, либо у преподавателя занято новое время.',
+  })
+  rescheduleLesson(
+    @Session() session: UserSession,
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: rescheduleLessonSchema }) body: RescheduleLessonDto,
+  ): Promise<LessonResponseDto> {
+    return this.lessonsService.rescheduleLesson(session, id, body);
+  }
+
   @OrgAccess(['owner', 'admin', 'manager', 'teacher'])
   @Patch(':id')
   @ApiOperation({
@@ -146,7 +260,7 @@ export class LessonsController {
   @ApiOperation({
     summary: 'Отмена занятия',
     description:
-      'Переводит проведённое занятие в статус «Отменено»: занятие возвращается ученику в пакет, начисление преподавателю больше не учитывается. Занятие остаётся в истории.',
+      'Переводит занятие в статус «Отменено». У проведённого занятие возвращается ученику в пакет, а начисление преподавателю больше не учитывается; у запланированного возвращать нечего. Занятие остаётся в истории.',
   })
   @ApiOkResponse({
     description: 'Занятие отменено.',
