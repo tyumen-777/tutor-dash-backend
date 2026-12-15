@@ -1,6 +1,19 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
@@ -78,5 +91,26 @@ export class OrganizationController {
     @Session() session: UserSession,
   ): Promise<StaffMemberResponseDto[]> {
     return this.organizationService.listMembers(session);
+  }
+
+  @OrgAccess(['owner', 'admin'])
+  @Delete('members/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Удаление сотрудника',
+    description:
+      'Закрывает сотруднику доступ в активную школу и отменяет его ожидающие приглашения. Учётная запись, внесённые им данные и карточка преподавателя сохраняются. Владельца может удалить только другой владелец.',
+  })
+  @ApiNoContentResponse({ description: 'Сотрудник удалён из школы.' })
+  @ApiForbiddenResponse({
+    description: 'Недостаточно прав, в том числе чтобы удалить владельца.',
+  })
+  @ApiNotFoundResponse({ description: 'Сотрудник не найден.' })
+  @ApiConflictResponse({ description: 'Нельзя удалить самого себя.' })
+  removeMember(
+    @Session() session: UserSession,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.organizationService.removeMember(session, id);
   }
 }
