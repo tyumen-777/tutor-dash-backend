@@ -172,6 +172,13 @@ export const studentBalanceResponseSchema = z
         description: 'Lessons already used from these packages.',
         examples: [10],
       }),
+    lessonsRefunded: z
+      .number()
+      .int()
+      .meta({
+        description: 'Unused lessons the student got the money back for.',
+        examples: [0],
+      }),
     lessonsLeft: z
       .number()
       .int()

@@ -23,6 +23,12 @@ const financeLogInclude = {
 // Совпадает с доступом к GET /expenses и /payouts: зарплаты видны не всем
 const PAYOUT_ROLES = ['owner', 'admin', 'accountant'];
 
+// Видны всем, кому доступен список оплат: возвраты показаны и там
+const PAYMENT_ENTITIES: FinanceLogEntity[] = [
+  FinanceLogEntity.PAYMENT,
+  FinanceLogEntity.REFUND,
+];
+
 @Injectable()
 export class FinanceLogsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -68,7 +74,7 @@ export class FinanceLogsService {
     if (
       !canSeePayouts &&
       query.entityType &&
-      query.entityType !== FinanceLogEntity.PAYMENT
+      !PAYMENT_ENTITIES.includes(query.entityType)
     ) {
       throw new ForbiddenException('Insufficient organization role');
     }
@@ -76,7 +82,7 @@ export class FinanceLogsService {
     if (query.entityType) {
       where.entityType = query.entityType;
     } else if (!canSeePayouts) {
-      where.entityType = FinanceLogEntity.PAYMENT;
+      where.entityType = { in: PAYMENT_ENTITIES };
     }
 
     const [logs, total] = await this.prisma.$transaction([

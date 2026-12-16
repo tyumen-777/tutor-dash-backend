@@ -27,7 +27,7 @@ function setup(role: string) {
 const query = { limit: 50, offset: 0 };
 
 describe('FinanceLogsService.listLogs', () => {
-  it('shows a manager only student payments', async () => {
+  it('shows a manager only student payments and refunds', async () => {
     const { service, prisma } = setup('manager');
 
     await service.listLogs(session, query);
@@ -35,7 +35,9 @@ describe('FinanceLogsService.listLogs', () => {
     expect(prisma.financeLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          entityType: FinanceLogEntity.PAYMENT,
+          entityType: {
+            in: [FinanceLogEntity.PAYMENT, FinanceLogEntity.REFUND],
+          },
         }),
       }),
     );

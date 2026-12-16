@@ -8,10 +8,10 @@ export const financeLogActionSchema = z
   });
 
 export const financeLogEntitySchema = z
-  .enum(['PAYMENT', 'PAYOUT', 'PERIOD'])
+  .enum(['PAYMENT', 'PAYOUT', 'PERIOD', 'REFUND'])
   .meta({
     description:
-      'What the operation was made on: a student payment, a teacher payout or closing / reopening a month.',
+      'What the operation was made on: a student payment, a teacher payout, closing / reopening a month or a refund to a student.',
     example: 'PAYOUT',
   });
 

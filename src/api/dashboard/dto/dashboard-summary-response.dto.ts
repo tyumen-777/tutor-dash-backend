@@ -98,11 +98,15 @@ export const dashboardSummaryResponseSchema = z
       .meta({ description: 'Current month up to today.' }),
     income: z
       .object({
-        amount: money('Completed payments this month.', '342000.00'),
+        amount: money(
+          'Completed payments this month minus refunds made this month.',
+          '342000.00',
+        ),
         previousAmount: money(
-          'Completed payments for the same days of the previous month.',
+          'Completed payments minus refunds for the same days of the previous month.',
           '305000.00',
         ),
+        refundedAmount: money('Refunds made this month.', '7500.00'),
         paymentsCount: count('Completed payments this month.', 41),
       })
       .meta({ description: 'Money received from students.' }),
@@ -138,7 +142,14 @@ export const dashboardSummaryResponseSchema = z
           'Paid expenses this month except teacher payouts.',
           '40000.00',
         ),
-        profit: money('revenue − teacherPay − otherExpenses.', '50000.00'),
+        refundDifference: money(
+          'Value of the lessons refunded this month minus the money returned: positive when the school kept a part, negative when it returned more.',
+          '0.00',
+        ),
+        profit: money(
+          'revenue − teacherPay − otherExpenses + refundDifference.',
+          '50000.00',
+        ),
         cashFlow: money(
           'Money in minus money out this month: income − paid expenses (payouts included).',
           '157000.00',

@@ -18,10 +18,19 @@ export const listPaymentsQuerySchema = z
       description: 'Filter by payment method.',
       example: 'CARD',
     }),
-    status: z.enum(['COMPLETED', 'CANCELED', 'REFUNDED']).optional().meta({
+    status: z.enum(['COMPLETED', 'CANCELED']).optional().meta({
       description: 'Filter by payment status.',
       example: 'COMPLETED',
     }),
+    hasRefunds: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional()
+      .meta({
+        description:
+          'true — only payments with refunds; from, to and method then apply to the refund instead of the payment.',
+        example: 'true',
+      }),
     limit: z.coerce.number().int().min(1).max(100).default(20).meta({
       description: 'Page size.',
       example: 20,

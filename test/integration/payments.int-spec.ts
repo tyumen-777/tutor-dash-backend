@@ -44,6 +44,8 @@ describe('Оплаты (реальная база)', () => {
 
     expect(list.summary).toEqual({
       totalAmount: '0.00',
+      refundedAmount: '0.00',
+      netAmount: '0.00',
       paymentsCount: 0,
       lessonsCount: 0,
     });

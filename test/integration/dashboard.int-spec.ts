@@ -105,6 +105,7 @@ describe('Финансы на дашборде (реальная база)', () 
     expect(summary.income).toEqual({
       amount: '12500.00',
       previousAmount: '2000.00',
+      refundedAmount: '0.00',
       paymentsCount: 2,
     });
     expect(summary.lessons).toMatchObject({
@@ -124,6 +125,7 @@ describe('Финансы на дашборде (реальная база)', () 
       previousRevenue: '0.00',
       teacherPay: '1650.00',
       otherExpenses: '1000.00',
+      refundDifference: '0.00',
       profit: '350.00',
       // 12 500 поступлений − 1000 оплаченных расходов
       cashFlow: '11500.00',

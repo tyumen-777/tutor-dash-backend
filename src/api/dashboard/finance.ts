@@ -1,7 +1,7 @@
 import { Prisma } from '../../generated/prisma/client.js';
 
 export type FinanceInput = {
-  // Поступления и оплаченные расходы месяца — движение денег
+  // Поступления за вычетом возвратов и оплаченные расходы месяца
   income: Prisma.Decimal;
   paidExpenses: Prisma.Decimal;
   // Стоимость проведённых в месяце занятий по цене урока в их пакетах
@@ -12,6 +12,9 @@ export type FinanceInput = {
   teacherPay: Prisma.Decimal;
   // Оплаченные расходы месяца, кроме выплат преподавателям
   otherExpenses: Prisma.Decimal;
+  // Стоимость занятий, за которые в этом месяце вернули деньги, минус сами
+  // возвраты: удержали — плюс, вернули больше стоимости — минус
+  refundDifference: Prisma.Decimal;
   // Стоимость оплаченных, но ещё не проведённых занятий
   prepaid: Prisma.Decimal;
   // Начислено преподавателям, но не выплачено (за всё время)
@@ -28,13 +31,15 @@ export function buildFinance(input: FinanceInput) {
   const money = (value: Prisma.Decimal) => value.toFixed(2);
   const profit = input.revenue
     .minus(input.teacherPay)
-    .minus(input.otherExpenses);
+    .minus(input.otherExpenses)
+    .plus(input.refundDifference);
 
   return {
     revenue: money(input.revenue),
     previousRevenue: money(input.previousRevenue),
     teacherPay: money(input.teacherPay),
     otherExpenses: money(input.otherExpenses),
+    refundDifference: money(input.refundDifference),
     profit: money(profit),
     cashFlow: money(input.income.minus(input.paidExpenses)),
     prepaid: money(input.prepaid),

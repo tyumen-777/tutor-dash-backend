@@ -9,6 +9,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import {
   LessonStatus,
   PaymentStatus,
+  RefundStatus,
   StudentStatus,
   SubscriptionStatus,
 } from '../../generated/prisma/enums.js';
@@ -225,7 +226,7 @@ export class StudentsService {
     const scope = await this.getScope(organizationId, session);
     await this.findStudent(organizationId, id, undefined, scope);
 
-    const [packages, lastPayment, debts, nextPackage] =
+    const [packages, lastPayment, debts, nextPackage, refunds] =
       await this.prisma.$transaction([
         this.prisma.studentSubscription.aggregate({
           where: {
@@ -259,14 +260,20 @@ export class StudentsService {
           ],
           select: { lessonDuration: true },
         }),
+        this.prisma.paymentRefund.aggregate({
+          where: { studentId: id, status: RefundStatus.COMPLETED },
+          _sum: { lessonsCount: true },
+        }),
       ]);
 
     const lessonsTotal = packages._sum.lessonsTotal ?? 0;
     const packagesLeft = packages._sum.lessonsLeft ?? 0;
+    const lessonsRefunded = refunds._sum.lessonsCount ?? 0;
 
     return {
       lessonsTotal,
-      lessonsUsed: lessonsTotal - packagesLeft,
+      lessonsUsed: lessonsTotal - packagesLeft - lessonsRefunded,
+      lessonsRefunded,
       lessonsLeft: packagesLeft - debts.length,
       debts: debts.map((debt) => ({
         lessonId: debt.lessonId,

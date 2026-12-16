@@ -32,6 +32,7 @@ const payment = {
     status: SubscriptionStatus.ACTIVE,
     _count: { lessonDebts: 0 },
   },
+  refunds: [],
   createdBy: { id: 'user-1', name: 'Admin' },
 };
 
@@ -78,6 +79,7 @@ function setup(options: {
       findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    paymentRefund: { findFirst: vi.fn().mockResolvedValue(null) },
     financeLog: { create: vi.fn().mockResolvedValue({}) },
   };
   const prisma = {

@@ -6,6 +6,7 @@ import {
   ExpenseStatus,
   LessonStatus,
   PaymentStatus,
+  RefundStatus,
   StudentStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
@@ -120,6 +121,7 @@ export class DashboardService {
       income: {
         amount: income.amount.toFixed(2),
         previousAmount: previousIncome.amount.toFixed(2),
+        refundedAmount: income.refunded.toFixed(2),
         paymentsCount: income.count,
       },
       expenses: expenses && {
@@ -149,24 +151,42 @@ export class DashboardService {
     };
   }
 
-  // Оплата хранится как дата (полдень UTC), поэтому границы — сутки UTC
+  /**
+   * Поступления за вычетом возвратов; возврат относится к своей дате, а не
+   * к дате оплаты. Обе даты хранятся как полдень UTC, поэтому границы —
+   * сутки UTC.
+   */
   private async sumPayments(organizationId: string, from: string, to: string) {
-    const result = await this.prisma.payment.aggregate({
-      where: {
-        organizationId,
-        status: PaymentStatus.COMPLETED,
-        paidAt: {
-          gte: new Date(`${from}T00:00:00.000Z`),
-          lte: new Date(`${to}T23:59:59.999Z`),
+    const period = {
+      gte: new Date(`${from}T00:00:00.000Z`),
+      lte: new Date(`${to}T23:59:59.999Z`),
+    };
+    const [payments, refunds] = await this.prisma.$transaction([
+      this.prisma.payment.aggregate({
+        where: {
+          organizationId,
+          status: PaymentStatus.COMPLETED,
+          paidAt: period,
         },
-      },
-      _sum: { amount: true },
-      _count: { _all: true },
-    });
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.paymentRefund.aggregate({
+        where: {
+          organizationId,
+          status: RefundStatus.COMPLETED,
+          refundedAt: period,
+        },
+        _sum: { amount: true },
+      }),
+    ]);
+    const zero = new Prisma.Decimal(0);
+    const refunded = refunds._sum.amount ?? zero;
 
     return {
-      amount: result._sum.amount ?? new Prisma.Decimal(0),
-      count: result._count._all,
+      amount: (payments._sum.amount ?? zero).minus(refunded),
+      refunded,
+      count: payments._count._all,
     };
   }
 
@@ -236,6 +256,7 @@ export class DashboardService {
       teacherPay,
       otherExpenses,
       teacherDebt,
+      [refunds],
     ] = await this.prisma.$transaction([
       this.revenueQuery(organizationId, monthLessons),
       this.revenueQuery(organizationId, previousLessons),
@@ -275,6 +296,18 @@ export class DashboardService {
         },
         _sum: { teacherPay: true },
       }),
+      // Цена занятия — как в revenueQuery и prepaid
+      this.prisma.$queryRaw<{ difference: Prisma.Decimal | null }[]>`
+          SELECT SUM(
+            ROUND(s."price" * r."lessonsCount" / s."lessonsTotal", 2)
+              - r."amount"
+          ) AS "difference"
+          FROM "payment_refunds" r
+          JOIN "student_subscriptions" s ON s."id" = r."subscriptionId"
+          WHERE r."organizationId" = ${organizationId}
+            AND r."status" = 'COMPLETED'
+            AND r."refundedAt" >= ${new Date(`${from}T00:00:00.000Z`)}
+            AND r."refundedAt" <= ${new Date(`${to}T23:59:59.999Z`)}`,
     ]);
 
     return {
@@ -284,6 +317,7 @@ export class DashboardService {
       teacherPay: teacherPay._sum.teacherPay ?? zero,
       otherExpenses: otherExpenses._sum.amount ?? zero,
       teacherDebt: teacherDebt._sum.teacherPay ?? zero,
+      refundDifference: new Prisma.Decimal(refunds?.difference ?? zero),
     };
   }
 

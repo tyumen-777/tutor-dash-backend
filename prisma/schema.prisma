@@ -33,6 +33,7 @@ model user {
   sentInvitations invitation[]
   studentProfiles Student[]
   createdPayments Payment[]
+  createdRefunds  PaymentRefund[]
   createdExpenses Expense[]
   deletedLessons  Lesson[]
   financeLogs     FinanceLog[]
@@ -129,6 +130,7 @@ model organization {
   subscriptionUsages SubscriptionUsage[]
   lessonDebts        LessonDebt[]
   payments           Payment[]
+  refunds            PaymentRefund[]
   scheduleRules      ScheduleRule[]
   lessons            Lesson[]
   lessonParticipants LessonParticipant[]
@@ -217,6 +219,7 @@ enum FinanceLogEntity {
   PAYMENT
   PAYOUT // выплата преподавателю (расход SALARY из POST /payouts)
   PERIOD // закрытие / открытие месяца (PeriodLock)
+  REFUND // возврат денег ученику (PaymentRefund)
 }
 
 enum FinanceLogAction {
@@ -235,7 +238,12 @@ enum PaymentMethod {
 enum PaymentStatus {
   COMPLETED
   CANCELED
-  REFUNDED
+  REFUNDED // не используется: возвраты хранятся в PaymentRefund, оплата остаётся COMPLETED
+}
+
+enum RefundStatus {
+  COMPLETED
+  CANCELED // оформлен по ошибке; занятия вернулись в пакет
 }
 
 enum ExpenseCategory {
@@ -301,6 +309,7 @@ model Student {
   usages             SubscriptionUsage[]
   lessonDebts        LessonDebt[]
   payments           Payment[]
+  refunds            PaymentRefund[]
   scheduleRules      ScheduleRule[]
   lessons            LessonParticipant[]
   financeLogs        FinanceLog[]
@@ -467,6 +476,7 @@ model StudentSubscription {
   usages       SubscriptionUsage[]
   lessonDebts  LessonDebt[]
   payments     Payment[]
+  refunds      PaymentRefund[]
 
   @@index([organizationId, status])
   @@index([studentId, status, purchasedOn, createdAt])
@@ -547,11 +557,47 @@ model Payment {
   subscription StudentSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   payer        Guardian?            @relation(fields: [payerGuardianId], references: [id], onDelete: SetNull)
   createdBy    user                 @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  refunds      PaymentRefund[]
 
   @@index([organizationId, paidAt])
   @@index([studentId, paidAt])
   @@index([subscriptionId])
   @@map("payments")
+}
+
+// Возврат денег за неиспользованные занятия пакета. Сама оплата остаётся
+// проведённой: деньги пришли в её месяце, а возврат уменьшает поступления
+// месяца, в котором деньги вернули. Возвратов по одной оплате может быть
+// несколько. Сумма может отличаться от стоимости занятий (удержание).
+model PaymentRefund {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  organizationId  String
+  paymentId       String        @db.Uuid
+  studentId       String        @db.Uuid
+  subscriptionId  String        @db.Uuid
+  lessonsCount    Int
+  amount          Decimal       @db.Decimal(12, 2)
+  currency        String        @db.Char(3)
+  method          PaymentMethod
+  status          RefundStatus  @default(COMPLETED)
+  // Полдень UTC, как Payment.paidAt
+  refundedAt      DateTime      @db.Timestamptz
+  comment         String?
+  createdByUserId String
+  createdAt       DateTime      @default(now()) @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @db.Timestamptz
+
+  organization organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payment      Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  student      Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  subscription StudentSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  createdBy    user                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, refundedAt])
+  @@index([paymentId])
+  @@index([studentId])
+  @@index([subscriptionId])
+  @@map("payment_refunds")
 }
 
 // Журнал финансовых операций (только добавление): кто, когда и что сделал

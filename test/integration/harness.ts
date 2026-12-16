@@ -7,6 +7,7 @@ import { DashboardService } from '../../src/api/dashboard/dashboard.service.js';
 import { ExpensesService } from '../../src/api/expense/expenses.service.js';
 import { LessonsService } from '../../src/api/lesson/lessons.service.js';
 import { PaymentsService } from '../../src/api/payment/payments.service.js';
+import { RefundsService } from '../../src/api/payment/refunds.service.js';
 import { PayoutsService } from '../../src/api/payout/payouts.service.js';
 import { PeriodLocksService } from '../../src/api/period-lock/period-locks.service.js';
 import { ScheduleRulesService } from '../../src/api/schedule/schedule-rules.service.js';
@@ -36,6 +37,7 @@ export function createHarness() {
   return {
     prisma,
     payments: new PaymentsService(prisma),
+    refunds: new RefundsService(prisma),
     lessons: new LessonsService(prisma),
     students: new StudentsService(prisma),
     scheduleRules: new ScheduleRulesService(prisma),

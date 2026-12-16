@@ -10,6 +10,7 @@ import {
   FinanceLogAction,
   FinanceLogEntity,
   PaymentStatus,
+  RefundStatus,
   StudentStatus,
   SubscriptionStatus,
   SubscriptionUsageType,
@@ -20,8 +21,6 @@ import {
   describeCreated,
   diffPayment,
   type PaymentChanges,
-  type PaymentSnapshot,
-  studentName,
   toJson,
 } from '../finance-log/payment-log.js';
 import { lockStudent, settleLessonDebts } from '../shared/lesson-debt.js';
@@ -33,30 +32,19 @@ import type {
   PaymentResponseDto,
 } from './dto/payment-response.dto.js';
 import type { UpdatePaymentDto } from './dto/update-payment.dto.js';
+import {
+  paymentInclude,
+  type PaymentWithRelations,
+  toDay,
+  toNoonUtc,
+  toPaymentResponse,
+  toPaymentSnapshot,
+} from './payment-mapper.js';
 
 type OrganizationSession = {
   user: { id: string };
   session: { activeOrganizationId?: string | null };
 };
-
-const paymentInclude = {
-  student: { select: { id: true, firstName: true, lastName: true } },
-  subscription: {
-    select: {
-      id: true,
-      lessonsTotal: true,
-      lessonsLeft: true,
-      lessonDuration: true,
-      status: true,
-      _count: { select: { lessonDebts: true } },
-    },
-  },
-  createdBy: { select: { id: true, name: true } },
-} satisfies Prisma.PaymentInclude;
-
-type PaymentWithRelations = Prisma.PaymentGetPayload<{
-  include: typeof paymentInclude;
-}>;
 
 @Injectable()
 export class PaymentsService {
@@ -68,20 +56,39 @@ export class PaymentsService {
   ): Promise<PaymentListResponseDto> {
     const organizationId = this.getOrganizationId(session);
     const where: Prisma.PaymentWhereInput = { organizationId };
+    const period =
+      query.from || query.to
+        ? {
+            gte: query.from
+              ? new Date(`${query.from}T00:00:00.000Z`)
+              : undefined,
+            lte: query.to ? new Date(`${query.to}T23:59:59.999Z`) : undefined,
+          }
+        : undefined;
+    // Возвраты относятся к периоду по своей дате, а не по дате оплаты
+    const refundsWhere: Prisma.PaymentRefundWhereInput = {
+      organizationId,
+      status: RefundStatus.COMPLETED,
+      refundedAt: period,
+      studentId: query.studentId,
+      method: query.method,
+    };
 
-    if (query.from || query.to) {
-      where.paidAt = {
-        gte: query.from ? new Date(`${query.from}T00:00:00.000Z`) : undefined,
-        lte: query.to ? new Date(`${query.to}T23:59:59.999Z`) : undefined,
+    if (query.hasRefunds) {
+      where.refunds = {
+        some: {
+          status: RefundStatus.COMPLETED,
+          refundedAt: period,
+          method: query.method,
+        },
       };
+    } else {
+      where.paidAt = period;
+      where.method = query.method;
     }
 
     if (query.studentId) {
       where.studentId = query.studentId;
-    }
-
-    if (query.method) {
-      where.method = query.method;
     }
 
     if (query.status) {
@@ -93,7 +100,7 @@ export class PaymentsService {
       AND: [where, { status: PaymentStatus.COMPLETED }],
     };
 
-    const [payments, total, amountSummary, lessonsSummary] =
+    const [payments, total, amountSummary, lessonsSummary, refundSummary] =
       await this.prisma.$transaction([
         this.prisma.payment.findMany({
           where,
@@ -112,17 +119,28 @@ export class PaymentsService {
           where: { organizationId, payments: { some: completedWhere } },
           _sum: { lessonsTotal: true },
         }),
+        this.prisma.paymentRefund.aggregate({
+          where: refundsWhere,
+          _sum: { amount: true },
+        }),
       ]);
+    const zero = new Prisma.Decimal(0);
+    const totalAmount = amountSummary._sum.amount ?? zero;
+    // У отменённых оплат возвратов не бывает
+    const refundedAmount =
+      query.status === PaymentStatus.CANCELED
+        ? zero
+        : (refundSummary._sum.amount ?? zero);
 
     return {
-      items: payments.map((payment) => this.toPaymentResponse(payment)),
+      items: payments.map((payment) => toPaymentResponse(payment)),
       total,
       limit: query.limit,
       offset: query.offset,
       summary: {
-        totalAmount: (
-          amountSummary._sum.amount ?? new Prisma.Decimal(0)
-        ).toFixed(2),
+        totalAmount: totalAmount.toFixed(2),
+        refundedAmount: refundedAmount.toFixed(2),
+        netAmount: totalAmount.minus(refundedAmount).toFixed(2),
         paymentsCount: amountSummary._count._all,
         lessonsCount: lessonsSummary._sum.lessonsTotal ?? 0,
       },
@@ -136,7 +154,7 @@ export class PaymentsService {
     const organizationId = this.getOrganizationId(session);
     const payment = await this.findPayment(organizationId, id);
 
-    return this.toPaymentResponse(payment);
+    return toPaymentResponse(payment);
   }
 
   async createPayment(
@@ -215,7 +233,7 @@ export class PaymentsService {
           amount,
           currency: organization.currency,
           method: dto.method,
-          paidAt: this.toPaidAt(dto.paidOn),
+          paidAt: toNoonUtc(dto.paidOn),
           comment: dto.comment ?? null,
           createdByUserId: session.user.id,
         },
@@ -224,13 +242,13 @@ export class PaymentsService {
 
       await this.writeLog(tx, session, created, {
         action: FinanceLogAction.CREATED,
-        description: describeCreated(this.toSnapshot(created)),
+        description: describeCreated(toPaymentSnapshot(created)),
       });
 
       return created;
     });
 
-    return this.toPaymentResponse(payment);
+    return toPaymentResponse(payment);
   }
 
   async updatePayment(
@@ -254,13 +272,15 @@ export class PaymentsService {
       this.assertNotInFuture(dto.paidOn, organization.timezone);
     }
 
-    const paidOn = this.toPaidOn(payment.paidAt);
+    const paidOn = toDay(payment.paidAt);
     // В закрытом месяце можно поправить только комментарий
-    const changesMoney =
+    const changesPackage =
       (dto.amount !== undefined && !payment.amount.equals(dto.amount)) ||
       (dto.lessonsCount !== undefined &&
         dto.lessonsCount !== payment.subscription?.lessonsTotal) ||
-      (dto.paidOn !== undefined && dto.paidOn !== paidOn) ||
+      (dto.paidOn !== undefined && dto.paidOn !== paidOn);
+    const changesMoney =
+      changesPackage ||
       (dto.method !== undefined && dto.method !== payment.method);
 
     const { subscription } = payment;
@@ -282,6 +302,15 @@ export class PaymentsService {
         ]);
       }
 
+      // Ученик блокируется раньше оплаты — в том же порядке, что при отмене
+      // и возврате, иначе встречные блокировки дают дедлок
+      await lockStudent(tx, payment.student.id);
+
+      // Сумма возврата посчитана по цене занятия и дате этой оплаты
+      if (changesPackage) {
+        await this.assertNoRefunds(tx, id);
+      }
+
       // Условное обновление блокирует строку оплаты до конца транзакции:
       // параллельная отмена дождётся нас или, наоборот, мы получим count = 0
       const { count } = await tx.payment.updateMany({
@@ -289,7 +318,7 @@ export class PaymentsService {
         data: {
           amount,
           method: dto.method,
-          paidAt: dto.paidOn ? this.toPaidAt(dto.paidOn) : undefined,
+          paidAt: dto.paidOn ? toNoonUtc(dto.paidOn) : undefined,
           comment: dto.comment === undefined ? undefined : dto.comment || null,
         },
       });
@@ -300,7 +329,6 @@ export class PaymentsService {
 
       if (subscription) {
         if (dto.lessonsCount !== undefined) {
-          await lockStudent(tx, payment.student.id);
           await this.changePackageSize(
             tx,
             organizationId,
@@ -345,8 +373,8 @@ export class PaymentsService {
         include: paymentInclude,
       });
       const diff = diffPayment(
-        this.toSnapshot(payment),
-        this.toSnapshot(fresh),
+        toPaymentSnapshot(payment),
+        toPaymentSnapshot(fresh),
       );
 
       if (diff) {
@@ -360,7 +388,7 @@ export class PaymentsService {
       return fresh;
     });
 
-    return this.toPaymentResponse(updated);
+    return toPaymentResponse(updated);
   }
 
   async cancelPayment(
@@ -376,17 +404,20 @@ export class PaymentsService {
 
     const { subscription } = payment;
 
+    if (payment.refunds.length > 0) {
+      throw this.hasRefundsException();
+    }
+
     if (subscription && subscription.lessonsLeft < subscription.lessonsTotal) {
       throw this.packageUsedException();
     }
 
     const canceled = await this.prisma.$transaction(async (tx) => {
-      await assertPeriodsOpen(tx, organizationId, [
-        this.toPaidOn(payment.paidAt),
-      ]);
+      await assertPeriodsOpen(tx, organizationId, [toDay(payment.paidAt)]);
       // Ученик блокируется раньше пакета — в том же порядке, что при
       // проведении занятия, иначе встречные блокировки дают дедлок
       await lockStudent(tx, payment.student.id);
+      await this.assertNoRefunds(tx, id);
 
       const { count } = await tx.payment.updateMany({
         where: { id, organizationId, status: PaymentStatus.COMPLETED },
@@ -436,7 +467,7 @@ export class PaymentsService {
 
       await this.writeLog(tx, session, payment, {
         action: FinanceLogAction.CANCELED,
-        description: describeCanceled(this.toSnapshot(payment)),
+        description: describeCanceled(toPaymentSnapshot(payment)),
       });
 
       return tx.payment.findUniqueOrThrow({
@@ -445,7 +476,7 @@ export class PaymentsService {
       });
     });
 
-    return this.toPaymentResponse(canceled);
+    return toPaymentResponse(canceled);
   }
 
   /**
@@ -545,16 +576,25 @@ export class PaymentsService {
     });
   }
 
-  private toSnapshot(payment: PaymentWithRelations): PaymentSnapshot {
-    return {
-      amount: payment.amount.toFixed(2),
-      currency: payment.currency,
-      method: payment.method,
-      paidOn: payment.paidAt.toISOString().slice(0, 10),
-      comment: payment.comment,
-      lessonsCount: payment.subscription?.lessonsTotal ?? null,
-      studentName: studentName(payment.student),
-    };
+  /** Вызывающий код держит lockStudent: новый возврат не появится. */
+  private async assertNoRefunds(
+    tx: Prisma.TransactionClient,
+    paymentId: string,
+  ): Promise<void> {
+    const refund = await tx.paymentRefund.findFirst({
+      where: { paymentId, status: RefundStatus.COMPLETED },
+      select: { id: true },
+    });
+
+    if (refund) {
+      throw this.hasRefundsException();
+    }
+  }
+
+  private hasRefundsException(): ConflictException {
+    return new ConflictException(
+      'Payment has refunds; cancel them before changing or canceling it',
+    );
   }
 
   private packageUsedException(): ConflictException {
@@ -602,15 +642,6 @@ export class PaymentsService {
     return new Date(`${date}T00:00:00.000Z`);
   }
 
-  // Храним полдень UTC, чтобы дата оплаты не съезжала при смене часового пояса
-  private toPaidAt(date: string): Date {
-    return new Date(`${date}T12:00:00.000Z`);
-  }
-
-  private toPaidOn(paidAt: Date): string {
-    return paidAt.toISOString().slice(0, 10);
-  }
-
   private getOrganizationId(session: OrganizationSession): string {
     const organizationId = session.session.activeOrganizationId;
 
@@ -619,23 +650,5 @@ export class PaymentsService {
     }
 
     return organizationId;
-  }
-
-  private toPaymentResponse(payment: PaymentWithRelations): PaymentResponseDto {
-    return {
-      id: payment.id,
-      student: payment.student,
-      amount: payment.amount.toFixed(2),
-      currency: payment.currency,
-      lessonsCount: payment.subscription?.lessonsTotal ?? null,
-      lessonDuration: payment.subscription?.lessonDuration ?? null,
-      debtLessonsSettled: payment.subscription?._count.lessonDebts ?? 0,
-      method: payment.method,
-      status: payment.status,
-      paidOn: payment.paidAt.toISOString().slice(0, 10),
-      comment: payment.comment,
-      createdBy: payment.createdBy,
-      createdAt: payment.createdAt.toISOString(),
-    };
   }
 }

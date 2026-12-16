@@ -26,17 +26,24 @@ TRUNCATE TABLE
   "guardians",
   "student_guardians",
   "teachers",
+  "student_teachers",
   "study_levels",
   "subscription_plans",
   "student_subscriptions",
   "subscription_usages",
+  "lesson_debts",
   "payments",
+  "payment_refunds",
   "schedule_rules",
   "lessons",
   "lesson_participants",
   "expenses",
   "finance_logs",
-  "period_locks";
+  "period_locks",
+  "telegram_link_tokens",
+  "telegram_links",
+  "notifications",
+  "email_messages";
 
 -- Пароли и сами пользователи всех, кроме SaaS-администратора
 DELETE FROM "user" WHERE NOT "isSaasAdmin";

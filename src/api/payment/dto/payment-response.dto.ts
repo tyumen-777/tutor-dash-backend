@@ -1,5 +1,58 @@
 import { z } from 'zod';
 
+const userRefSchema = z.object({
+  id: z.string().meta({ description: 'User ID.', examples: ['user_123'] }),
+  name: z.string().meta({
+    description: 'User name.',
+    examples: ['Иван Петров'],
+  }),
+});
+
+export const paymentRefundResponseSchema = z
+  .object({
+    id: z.uuid().meta({
+      description: 'Refund ID.',
+      examples: ['01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b'],
+    }),
+    lessonsCount: z
+      .number()
+      .int()
+      .meta({
+        description: 'Lessons taken off the balance.',
+        examples: [5],
+      }),
+    amount: z.string().meta({
+      description: 'Money returned, as a decimal string.',
+      examples: ['7500.00'],
+    }),
+    method: z.enum(['CASH', 'CARD', 'TRANSFER', 'OTHER']).meta({
+      description: 'How the money was returned.',
+      examples: ['TRANSFER'],
+    }),
+    refundedOn: z.iso.date().meta({
+      description: 'Refund date (YYYY-MM-DD).',
+      examples: ['2026-12-16'],
+    }),
+    comment: z
+      .string()
+      .nullable()
+      .meta({
+        description: 'Free-form comment.',
+        examples: ['Ученик переехал'],
+      }),
+    createdBy: userRefSchema.meta({
+      description: 'User who registered the refund.',
+    }),
+    createdAt: z.iso.datetime().meta({
+      description: 'Creation date in ISO 8601 format.',
+      examples: ['2026-12-16T12:00:00.000Z'],
+    }),
+  })
+  .meta({
+    id: 'PaymentRefundResponse',
+    description: 'Refund of unused lessons of a payment.',
+  });
+
 export const paymentResponseSchema = z
   .object({
     id: z.uuid().meta({
@@ -42,6 +95,15 @@ export const paymentResponseSchema = z
           'Number of lessons credited for this payment; null if the payment is not linked to a package.',
         examples: [8],
       }),
+    lessonsLeft: z
+      .number()
+      .int()
+      .nullable()
+      .meta({
+        description:
+          'Unused lessons of the package that can still be refunded; null if the payment is not linked to a package.',
+        examples: [5],
+      }),
     lessonDuration: z
       .number()
       .int()
@@ -63,8 +125,9 @@ export const paymentResponseSchema = z
       description: 'Payment method.',
       examples: ['TRANSFER'],
     }),
-    status: z.enum(['COMPLETED', 'CANCELED', 'REFUNDED']).meta({
-      description: 'Payment status.',
+    status: z.enum(['COMPLETED', 'CANCELED']).meta({
+      description:
+        'Payment status. A refunded payment stays COMPLETED, see refunds.',
       examples: ['COMPLETED'],
     }),
     paidOn: z.iso.date().meta({
@@ -78,6 +141,20 @@ export const paymentResponseSchema = z
         description: 'Free-form comment.',
         examples: ['Оплата за ноябрь'],
       }),
+    refundedAmount: z.string().meta({
+      description: 'Total money returned for this payment.',
+      examples: ['0.00'],
+    }),
+    refundedLessonsCount: z
+      .number()
+      .int()
+      .meta({
+        description: 'Total lessons refunded from the package.',
+        examples: [0],
+      }),
+    refunds: z.array(paymentRefundResponseSchema).meta({
+      description: 'Refunds of this payment, oldest first; canceled excluded.',
+    }),
     createdBy: z
       .object({
         id: z.string().meta({
@@ -132,6 +209,15 @@ export const paymentListResponseSchema = z
           description:
             'Sum of completed payments matching the filters, as a decimal string.',
           examples: ['96000.00'],
+        }),
+        refundedAmount: z.string().meta({
+          description:
+            'Sum of refunds made in the period (by refund date, whatever the payment date is).',
+          examples: ['7500.00'],
+        }),
+        netAmount: z.string().meta({
+          description: 'totalAmount − refundedAmount.',
+          examples: ['88500.00'],
         }),
         paymentsCount: z
           .number()
