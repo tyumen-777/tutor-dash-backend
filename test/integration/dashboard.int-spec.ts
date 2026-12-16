@@ -1,4 +1,10 @@
-import { createSchoolWithStudent, moscow, useDatabase } from './harness.js';
+import {
+  createSchoolWithStudent,
+  createStudent,
+  createTeacher,
+  moscow,
+  useDatabase,
+} from './harness.js';
 
 describe('Финансы на дашборде (реальная база)', () => {
   const { prisma, payments, lessons, expenses, payouts, dashboard } =
@@ -178,5 +184,112 @@ describe('Финансы на дашборде (реальная база)', () 
       teachers: [{ id: teacher.id, fullName: teacher.fullName }],
     });
     expect(after.finance?.prepaid).toBe('0.00');
+  });
+});
+
+describe('Что требует действий на дашборде (реальная база)', () => {
+  const { prisma, lessons, dashboard } = useDatabase();
+
+  it('новая школа: действий нет', async () => {
+    const { session } = await createSchoolWithStudent(prisma);
+
+    // Занятий в календаре нет вообще, поэтому ученик без занятий — не сигнал
+    expect((await dashboard.getSummary(session)).attention).toEqual({
+      unmarkedLessons: { count: 0, oldestStartsAt: null },
+      lessonDebts: { studentsCount: 0, lessonsCount: 0, students: [] },
+      withoutLessons: { count: 0, students: [] },
+    });
+  });
+
+  it('занятие без отметки видно после окончания и пропадает после отметки', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const startsAt = moscow('2026-12-15', '16:00');
+    const lesson = await lessons.scheduleLesson(session, {
+      studentId: student.id,
+      teacherId: teacher.id,
+      startsAt,
+      durationMin: 60,
+    });
+    const unmarked = async () =>
+      (await dashboard.getSummary(session)).attention.unmarkedLessons;
+
+    vi.setSystemTime(new Date(moscow('2026-12-15', '16:30')));
+    expect(await unmarked()).toEqual({ count: 0, oldestStartsAt: null });
+
+    vi.setSystemTime(new Date(moscow('2026-12-15', '17:30')));
+    expect(await unmarked()).toEqual({ count: 1, oldestStartsAt: startsAt });
+
+    await lessons.completeLesson(session, lesson.id, {
+      attendance: 'ATTENDED',
+    });
+    expect(await unmarked()).toEqual({ count: 0, oldestStartsAt: null });
+  });
+
+  it('долги считаются по ученикам и занятиям, чужая школа не видна', async () => {
+    const school = await createSchoolWithStudent(prisma);
+    const other = await createSchoolWithStudent(prisma);
+
+    for (const day of ['2026-12-10', '2026-12-11']) {
+      await lessons.createLesson(school.session, {
+        studentId: school.student.id,
+        teacherId: school.teacher.id,
+        startsAt: moscow(day, '15:00'),
+        durationMin: 60,
+      });
+    }
+
+    const { attention } = await dashboard.getSummary(school.session);
+
+    expect(attention.lessonDebts).toEqual({
+      studentsCount: 1,
+      lessonsCount: 2,
+      students: [
+        {
+          id: school.student.id,
+          firstName: school.student.firstName,
+          lastName: school.student.lastName,
+          lessonsCount: 2,
+        },
+      ],
+    });
+    expect(
+      (await dashboard.getSummary(other.session)).attention.lessonDebts
+        .studentsCount,
+    ).toBe(0);
+  });
+
+  it('без будущих занятий — только активные ученики', async () => {
+    const { session, organization, student, teacher } =
+      await createSchoolWithStudent(prisma);
+    const idle = await createStudent(prisma, organization.id, teacher.id);
+    const paused = await createStudent(prisma, organization.id, teacher.id);
+
+    await prisma.student.update({
+      where: { id: paused.id },
+      data: { status: 'PAUSED' },
+    });
+    await lessons.scheduleLesson(session, {
+      studentId: student.id,
+      teacherId: teacher.id,
+      startsAt: moscow('2026-12-16', '15:00'),
+      durationMin: 60,
+    });
+
+    const { attention } = await dashboard.getSummary(session);
+
+    expect(attention.withoutLessons.count).toBe(1);
+    expect(attention.withoutLessons.students.map(({ id }) => id)).toEqual([
+      idle.id,
+    ]);
+  });
+
+  it('в загрузке видны все преподаватели, в том числе без занятий', async () => {
+    const { session, organization } = await createSchoolWithStudent(prisma);
+
+    for (let index = 0; index < 6; index += 1) {
+      await createTeacher(prisma, organization.id);
+    }
+
+    expect((await dashboard.getSummary(session)).teachers).toHaveLength(7);
   });
 });

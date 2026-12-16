@@ -171,11 +171,55 @@ export const dashboardSummaryResponseSchema = z
       .array(dashboardLessonSchema)
       .meta({ description: 'All lessons of today, earliest first.' }),
     teachers: z.array(teacherWorkloadSchema).meta({
-      description: 'Active teachers by completed lessons this month.',
+      description: 'All active teachers by hours taught this month.',
     }),
     lowBalanceStudents: z.array(lowBalanceStudentSchema).meta({
       description: 'Up to 10 active students with the fewest lessons left.',
     }),
+    attention: z
+      .object({
+        unmarkedLessons: z
+          .object({
+            count: count('Past lessons not marked as held or missed.', 3),
+            oldestStartsAt: z.iso
+              .datetime()
+              .nullable()
+              .meta({
+                description:
+                  'Start of the earliest of them in ISO 8601 format.',
+                examples: ['2026-10-28T15:00:00.000Z'],
+              }),
+          })
+          .meta({
+            description:
+              'Until marked, a lesson is missing from revenue, teacher pay and balances.',
+          }),
+        lessonDebts: z
+          .object({
+            studentsCount: count('Students with unpaid held lessons.', 2),
+            lessonsCount: count('Unpaid held lessons in total.', 5),
+            students: z
+              .array(
+                studentRefSchema.extend({
+                  lessonsCount: count('Unpaid held lessons.', 3),
+                }),
+              )
+              .meta({ description: 'Up to 5 students with the largest debt.' }),
+          })
+          .meta({ description: 'Lessons held on credit, any student status.' }),
+        withoutLessons: z
+          .object({
+            count: count('Active students with no upcoming lesson.', 4),
+            students: z
+              .array(studentRefSchema)
+              .meta({ description: 'Up to 5 of them by first name.' }),
+          })
+          .meta({
+            description:
+              'Empty when the school has no upcoming lessons at all (does not use the calendar).',
+          }),
+      })
+      .meta({ description: 'What needs action today.' }),
   })
   .meta({
     id: 'DashboardSummaryResponse',

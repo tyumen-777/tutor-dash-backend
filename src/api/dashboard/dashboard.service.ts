@@ -26,8 +26,8 @@ type OrganizationSession = OrgMemberSession;
 const EXPENSE_ROLES = ['owner', 'admin', 'accountant'];
 
 const LOW_BALANCE_THRESHOLD = 1;
-const TEACHERS_LIMIT = 5;
 const LOW_BALANCE_LIMIT = 10;
+const ATTENTION_LIMIT = 5;
 const NEW_STUDENTS_DAYS = 30;
 const MINUTE_MS = 60_000;
 
@@ -75,6 +75,9 @@ export class DashboardService {
       todayLessons,
       teachers,
       lowBalanceStudents,
+      unmarkedLessons,
+      lessonDebts,
+      withoutLessons,
     ] = await Promise.all([
       this.sumPayments(organizationId, from, today),
       this.sumPayments(organizationId, previous.from, previous.to),
@@ -89,6 +92,9 @@ export class DashboardService {
       this.getTodayLessons(organizationId, today, timezone),
       this.getTeacherWorkload(organizationId, monthLessons),
       this.getLowBalanceStudents(organizationId),
+      this.getUnmarkedLessons(organizationId),
+      this.getLessonDebts(organizationId),
+      this.getStudentsWithoutLessons(organizationId),
     ]);
 
     return {
@@ -121,6 +127,7 @@ export class DashboardService {
       todayLessons,
       teachers,
       lowBalanceStudents: lowBalanceStudents.items,
+      attention: { unmarkedLessons, lessonDebts, withoutLessons },
     };
   }
 
@@ -413,10 +420,8 @@ export class DashboardService {
       }))
       .sort(
         (a, b) =>
-          b.lessonsCount - a.lessonsCount ||
-          a.fullName.localeCompare(b.fullName, 'ru'),
-      )
-      .slice(0, TEACHERS_LIMIT);
+          b.minutes - a.minutes || a.fullName.localeCompare(b.fullName, 'ru'),
+      );
   }
 
   // Остаток — как в GET /students/:id/balance: пакеты минус долг
@@ -495,6 +500,90 @@ export class DashboardService {
         };
       }),
     };
+  }
+
+  // Отметка ставится вручную: пока её нет, занятие не попадает ни в выручку,
+  // ни в зарплату, ни в остатки. Условие — как в календаре занятий
+  private async getUnmarkedLessons(organizationId: string) {
+    const unmarked = await this.prisma.lesson.aggregate({
+      where: {
+        organizationId,
+        status: LessonStatus.SCHEDULED,
+        endsAt: { lte: new Date() },
+      },
+      _count: { _all: true },
+      _min: { startsAt: true },
+    });
+
+    return {
+      count: unmarked._count._all,
+      oldestStartsAt: unmarked._min.startsAt?.toISOString() ?? null,
+    };
+  }
+
+  // Архивные ученики тоже считаются: долг остаётся и после ухода
+  private async getLessonDebts(organizationId: string) {
+    const debtors = await this.prisma.student.findMany({
+      where: { organizationId, lessonDebts: { some: { settledAt: null } } },
+      select: {
+        ...studentRefSelect,
+        _count: { select: { lessonDebts: { where: { settledAt: null } } } },
+      },
+    });
+    const students = debtors
+      .map(({ _count, ...student }) => ({
+        ...student,
+        lessonsCount: _count.lessonDebts,
+      }))
+      .sort(
+        (a, b) =>
+          b.lessonsCount - a.lessonsCount ||
+          a.firstName.localeCompare(b.firstName, 'ru'),
+      );
+
+    return {
+      studentsCount: students.length,
+      lessonsCount: students.reduce((sum, item) => sum + item.lessonsCount, 0),
+      students: students.slice(0, ATTENTION_LIMIT),
+    };
+  }
+
+  /**
+   * Активные ученики, у которых впереди нет ни одного занятия. Если школа
+   * не планирует занятия в календаре вовсе, под условие попали бы все
+   * ученики, поэтому в этом случае список пуст.
+   */
+  private async getStudentsWithoutLessons(organizationId: string) {
+    const upcoming = {
+      organizationId,
+      status: LessonStatus.SCHEDULED,
+      startsAt: { gt: new Date() },
+    } satisfies Prisma.LessonWhereInput;
+    const usesSchedule = await this.prisma.lesson.findFirst({
+      where: upcoming,
+      select: { id: true },
+    });
+
+    if (!usesSchedule) {
+      return { count: 0, students: [] };
+    }
+
+    const where = {
+      organizationId,
+      status: StudentStatus.ACTIVE,
+      lessons: { none: { lesson: upcoming } },
+    } satisfies Prisma.StudentWhereInput;
+    const [count, students] = await this.prisma.$transaction([
+      this.prisma.student.count({ where }),
+      this.prisma.student.findMany({
+        where,
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
+        take: ATTENTION_LIMIT,
+        select: studentRefSelect,
+      }),
+    ]);
+
+    return { count, students };
   }
 
   private dayRange(date: string, timezone: string): Prisma.DateTimeFilter {
