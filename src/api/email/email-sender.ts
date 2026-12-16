@@ -75,6 +75,15 @@ export class EmailSender implements OnApplicationBootstrap, OnModuleDestroy {
       this.postbox.isEnabled ? 1 : 0,
     );
 
+    // Ряды с нуля: иначе increase() не увидит первую неудачу после запуска
+    // и оповещение «Письмо не доставлено» её пропустит
+    for (const type of Object.values(EmailType)) {
+      this.metrics.outboxSent.inc(
+        { queue: 'email', type, result: 'failed' },
+        0,
+      );
+    }
+
     if (!this.postbox.isEnabled) {
       this.logger.warn('Postbox is not configured: emails stay in the queue');
       return;

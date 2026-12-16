@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Собирает дашборд Grafana «EduDash — бэкенд» и встраивает его в
+Собирает дашборд Grafana «EduDash — бэкенд» и правила оповещений, встраивает их в
 docker-compose.yml (Dokploy Raw-compose не умеет монтировать файлы из репо).
 
     python3 monitoring/build_dashboard.py
 
 Пишет dashboards/edudash-backend.json и заменяет блок между маркерами
-DASHBOARD BEGIN / DASHBOARD END в docker-compose.yml. Обновляет метку
+DASHBOARD BEGIN / DASHBOARD END в docker-compose.yml, правила — между
+ALERT RULES BEGIN / ALERT RULES END. Обновляет метку
 edudash.config-hash: Compose сам не замечает изменений во встроенных configs.
 """
 
@@ -472,23 +473,106 @@ dashboard = {
     "panels": layout(items),
 }
 
+
+def alert(uid, title, expr, op, threshold, wait, description,
+          no_data="KeepLast", error="KeepLast"):
+    """
+    Срабатывает, если expr op threshold держится wait. Когда API или Prometheus
+    недоступны, данных нет сразу у всех правил: об этом сообщает только то
+    правило, у которого no_data / error = "Alerting". Остальные сохраняют
+    состояние (KeepLast): с "OK" пришло бы ложное «Восстановлено».
+    """
+    return {
+        "uid": uid,
+        "title": title,
+        "condition": "B",
+        "for": wait,
+        "noDataState": no_data,
+        "execErrState": error,
+        "annotations": {"description": description},
+        "data": [
+            {
+                "refId": "A",
+                "datasourceUid": DS["uid"],
+                "relativeTimeRange": {"from": 600, "to": 0},
+                "model": {"refId": "A", "expr": expr, "instant": True},
+            },
+            {
+                "refId": "B",
+                "datasourceUid": "__expr__",
+                "model": {
+                    "refId": "B",
+                    "type": "threshold",
+                    "expression": "A",
+                    "conditions": [{"evaluator": {"type": op, "params": [threshold]}}],
+                },
+            },
+        ],
+    }
+
+
+# В текстах и запросах не использовать «$»: Grafana подставляет вместо него
+# переменные окружения
+alert_rules = [
+    alert("edudash-api-down", "API не отвечает",
+          'up{job="backend"}', "lt", 1, "2m",
+          "Prometheus не получает метрики бэкенда. Проверьте контейнер в Dokploy.",
+          no_data="Alerting", error="Alerting"),
+    alert("edudash-outbox-stuck", "Сообщения не уходят",
+          "outbox_oldest_pending_age_seconds", "gt", 600, "2m",
+          "Очередь {{ .Labels.queue }}: самое старое сообщение ждёт больше 10 минут."),
+    alert("edudash-email-failed", "Письмо не доставлено",
+          'sum(increase(outbox_send_total{queue="email",result="failed"}[15m]))',
+          "gt", 0, "0s",
+          "Попытки закончились или адрес отклонён. Причина — в email_messages.lastError."),
+    alert("edudash-outbox-worker", "Отправка остановилась",
+          "time() - outbox_worker_last_success_timestamp_seconds", "gt", 300, "1m",
+          "Очередь {{ .Labels.queue }}: обработчик молчит больше 5 минут."),
+    alert("edudash-outbox-disabled", "Отправка выключена",
+          "outbox_sender_enabled", "lt", 1, "5m",
+          "Очередь {{ .Labels.queue }}: у бэкенда не задан ключ Postbox или токен бота."),
+    alert("edudash-backup-old", "Нет свежего бэкапа",
+          "time() - max(s3_last_modified_object_date)", "gt", 26 * 3600, "10m",
+          "Последней копии базы больше 26 часов. Проверьте бэкапы в Dokploy."),
+    # Данных нет, и если backup-exporter не запущен
+    alert("edudash-backup-storage", "Не видно хранилища бэкапов",
+          'min(s3_list_success{job="backup"})', "lt", 1, "15m",
+          "Свежесть копий не проверяется: недоступно хранилище или не подходит ключ.",
+          no_data="Alerting"),
+]
+rule_groups = {
+    "apiVersion": 1,
+    "groups": [{
+        "orgId": 1,
+        "name": "edudash",
+        "folder": "EduDash",
+        "interval": "1m",
+        "rules": alert_rules,
+    }],
+}
+
 dashboard_json = json.dumps(dashboard, ensure_ascii=False, indent=2)
 (HERE / "dashboards").mkdir(exist_ok=True)
 (HERE / "dashboards" / "edudash-backend.json").write_text(dashboard_json + "\n")
 
-# В compose — одной строкой, чтобы файл оставался читаемым.
-# «$» compose интерполирует — экранируем как «$$»
-compact = json.dumps(dashboard, ensure_ascii=False, separators=(",", ":"))
-embedded = "      " + compact.replace("$", "$$")
+def embed(compose, marker, key, data):
+    """Заменяет config между маркерами. Одной строкой, чтобы файл оставался
+    читаемым; «$» compose интерполирует — экранируем как «$$»."""
+    compact = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    pattern = re.compile(
+        rf"(  # {marker} BEGIN.*?\n  {key}:\n    content: \|\n).*?(\n  # {marker} END)",
+        re.S,
+    )
+    if not pattern.search(compose):
+        raise SystemExit(f"{marker} BEGIN/END markers not found in docker-compose.yml")
+    embedded = "      " + compact.replace("$", "$$")
+    return pattern.sub(lambda m: m.group(1) + embedded + m.group(2), compose)
+
+
 compose_path = HERE / "docker-compose.yml"
 compose = compose_path.read_text()
-pattern = re.compile(
-    r"(  # DASHBOARD BEGIN.*?\n  dashboard_backend:\n    content: \|\n).*?(\n  # DASHBOARD END)",
-    re.S,
-)
-if not pattern.search(compose):
-    raise SystemExit("DASHBOARD BEGIN/END markers not found in docker-compose.yml")
-compose = pattern.sub(lambda m: m.group(1) + embedded + m.group(2), compose)
+compose = embed(compose, "DASHBOARD", "dashboard_backend", dashboard)
+compose = embed(compose, "ALERT RULES", "grafana_alert_rules", rule_groups)
 
 # Хэш всего раздела configs: меняется конфиг — меняется метка сервиса,
 # и Compose пересоздаёт Prometheus и Grafana
@@ -500,4 +584,4 @@ compose, labels = re.subn(
 if labels != 2:
     raise SystemExit("edudash.config-hash labels not found in docker-compose.yml")
 compose_path.write_text(compose)
-print(f"panels: {len(dashboard['panels'])}, json: {len(dashboard_json)} bytes")
+print(f"panels: {len(dashboard['panels'])}, alerts: {len(alert_rules)}, json: {len(dashboard_json)} bytes")

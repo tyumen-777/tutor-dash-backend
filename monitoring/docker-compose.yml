@@ -7,14 +7,22 @@
 #   GRAFANA_GOOGLE_CLIENT_ID, GRAFANA_GOOGLE_CLIENT_SECRET — OAuth Client
 #                             из Google Cloud (redirect URI
 #                             https://grafana.edudash.org/login/google)
-#   BACKUP_S3_ACCESS_KEY, BACKUP_S3_SECRET_KEY — отдельный ключ к бакету
-#                             с бэкапами, только чтение. Не ключ Dokploy:
-#                             он умеет удалять копии
+#   BACKUP_S3_ACCESS_KEY, BACKUP_S3_SECRET_KEY — ключ к бакету с бэкапами.
+#                             Ключей только на чтение у FirstVDS нет: подойдёт
+#                             второй ключ, а если его не выпустить — ключ Dokploy.
+#                             Он умеет удалять копии, никому его не передавать
 #   BACKUP_S3_PREFIX        — папка с копиями рабочей базы в бакете, например
 #                             edudash-db-abc123/. Пусто — весь бакет
+#   ALERTS_TELEGRAM_TOKEN   — токен отдельного бота для оповещений
+#   ALERTS_TELEGRAM_CHAT_ID — чат, куда он пишет (у групп начинается с «-»)
+#   TELEGRAM_API_PROXY_SECRET — тот же, что у бэкенда
+#
+# Если упадёт весь сервер, Grafana промолчит: для этого есть внешняя проверка
+# https://pingzen.dev/monitors
 #
 # Дашборд «EduDash — бэкенд» встроен ниже (configs.dashboard_backend).
-# Чтобы изменить его, правьте monitoring/build_dashboard.py и запускайте
+# Правила оповещений — там же (configs.grafana_alert_rules).
+# Чтобы изменить их, правьте monitoring/build_dashboard.py и запускайте
 # python3 monitoring/build_dashboard.py, затем вставляйте compose в Dokploy.
 # Скрипт нужен и после правки любого блока в configs: он обновляет метку
 # edudash.config-hash, без неё Compose не пересоздаёт контейнеры.
@@ -28,7 +36,7 @@ services:
     labels:
       # Подставляется в конфиг: при смене папки контейнер пересоздастся
       edudash.backup-prefix: ${BACKUP_S3_PREFIX:-}
-      edudash.config-hash: '5ce35060b159'
+      edudash.config-hash: 'a231c42fdc6f'
     restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -87,7 +95,7 @@ services:
   grafana:
     image: grafana/grafana:12.3.0
     labels:
-      edudash.config-hash: '5ce35060b159'
+      edudash.config-hash: 'a231c42fdc6f'
     restart: unless-stopped
     depends_on:
       - prometheus
@@ -117,6 +125,10 @@ services:
       # перезаписываются при входе (role_attribute_path для Google не
       # отказывал во входе при несовпадении, а выдавал Viewer)
       GF_AUTH_GOOGLE_SKIP_ORG_ROLE_SYNC: 'true'
+      # Подставляются в канал оповещений (configs.grafana_alert_channel)
+      ALERTS_TELEGRAM_TOKEN: ${ALERTS_TELEGRAM_TOKEN:?ALERTS_TELEGRAM_TOKEN is required}
+      ALERTS_TELEGRAM_CHAT_ID: ${ALERTS_TELEGRAM_CHAT_ID:?ALERTS_TELEGRAM_CHAT_ID is required}
+      TELEGRAM_API_PROXY_SECRET: ${TELEGRAM_API_PROXY_SECRET:?TELEGRAM_API_PROXY_SECRET is required}
     configs:
       - source: grafana_datasources
         target: /etc/grafana/provisioning/datasources/prometheus.yml
@@ -124,6 +136,10 @@ services:
         target: /etc/grafana/provisioning/dashboards/edudash.yml
       - source: dashboard_backend
         target: /var/lib/grafana-dashboards/edudash-backend.json
+      - source: grafana_alert_channel
+        target: /etc/grafana/provisioning/alerting/channel.yml
+      - source: grafana_alert_rules
+        target: /etc/grafana/provisioning/alerting/rules.yml
     volumes:
       - grafana_data:/var/lib/grafana
     networks:
@@ -189,6 +205,53 @@ configs:
           updateIntervalSeconds: 60
           options:
             path: /var/lib/grafana-dashboards
+
+  # Вебхук, а не встроенный канал Telegram: тот умеет обращаться только
+  # к api.telegram.org, а он с сервера недоступен. «$$» — для compose,
+  # значение подставляет Grafana из своего окружения.
+  grafana_alert_channel:
+    content: |
+      apiVersion: 1
+      # Отдельно от вебхука: шаблон, объявленный внутри payload, tmpl.Exec не видит
+      templates:
+        - orgId: 1
+          name: edudash.text
+          template: |
+            {{ define "edudash.text" -}}
+            {{ range .Alerts -}}
+            {{ if eq .Status "firing" }}🔴{{ else }}✅ Восстановлено:{{ end }} {{ .Labels.alertname }}
+            {{ if eq .Status "firing" }}{{ .Annotations.description }}
+            {{ end }}
+            {{ end -}}
+            https://grafana.edudash.org/alerting/list
+            {{- end }}
+      contactPoints:
+        - orgId: 1
+          name: telegram
+          receivers:
+            - uid: edudash-telegram
+              type: webhook
+              settings:
+                url: https://tg-proxy.edudash.org/bot$${ALERTS_TELEGRAM_TOKEN}/sendMessage
+                httpMethod: POST
+                headers:
+                  X-Proxy-Secret: $${TELEGRAM_API_PROXY_SECRET}
+                payload:
+                  template: |
+                    {{ coll.Dict "chat_id" "$${ALERTS_TELEGRAM_CHAT_ID}" "text" (tmpl.Exec "edudash.text" .) | data.ToJSON }}
+      policies:
+        - orgId: 1
+          receiver: telegram
+          group_by: [alertname]
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 4h
+
+  # ALERT RULES BEGIN — генерируется monitoring/build_dashboard.py, не править руками
+  grafana_alert_rules:
+    content: |
+      {"apiVersion":1,"groups":[{"orgId":1,"name":"edudash","folder":"EduDash","interval":"1m","rules":[{"uid":"edudash-api-down","title":"API не отвечает","condition":"B","for":"2m","noDataState":"Alerting","execErrState":"Alerting","annotations":{"description":"Prometheus не получает метрики бэкенда. Проверьте контейнер в Dokploy."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"up{job=\"backend\"}","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"lt","params":[1]}}]}}]},{"uid":"edudash-outbox-stuck","title":"Сообщения не уходят","condition":"B","for":"2m","noDataState":"KeepLast","execErrState":"KeepLast","annotations":{"description":"Очередь {{ .Labels.queue }}: самое старое сообщение ждёт больше 10 минут."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"outbox_oldest_pending_age_seconds","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[600]}}]}}]},{"uid":"edudash-email-failed","title":"Письмо не доставлено","condition":"B","for":"0s","noDataState":"KeepLast","execErrState":"KeepLast","annotations":{"description":"Попытки закончились или адрес отклонён. Причина — в email_messages.lastError."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"sum(increase(outbox_send_total{queue=\"email\",result=\"failed\"}[15m]))","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}]},{"uid":"edudash-outbox-worker","title":"Отправка остановилась","condition":"B","for":"1m","noDataState":"KeepLast","execErrState":"KeepLast","annotations":{"description":"Очередь {{ .Labels.queue }}: обработчик молчит больше 5 минут."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"time() - outbox_worker_last_success_timestamp_seconds","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[300]}}]}}]},{"uid":"edudash-outbox-disabled","title":"Отправка выключена","condition":"B","for":"5m","noDataState":"KeepLast","execErrState":"KeepLast","annotations":{"description":"Очередь {{ .Labels.queue }}: у бэкенда не задан ключ Postbox или токен бота."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"outbox_sender_enabled","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"lt","params":[1]}}]}}]},{"uid":"edudash-backup-old","title":"Нет свежего бэкапа","condition":"B","for":"10m","noDataState":"KeepLast","execErrState":"KeepLast","annotations":{"description":"Последней копии базы больше 26 часов. Проверьте бэкапы в Dokploy."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"time() - max(s3_last_modified_object_date)","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[93600]}}]}}]},{"uid":"edudash-backup-storage","title":"Не видно хранилища бэкапов","condition":"B","for":"15m","noDataState":"Alerting","execErrState":"KeepLast","annotations":{"description":"Свежесть копий не проверяется: недоступно хранилище или не подходит ключ."},"data":[{"refId":"A","datasourceUid":"prometheus","relativeTimeRange":{"from":600,"to":0},"model":{"refId":"A","expr":"min(s3_list_success{job=\"backup\"})","instant":true}},{"refId":"B","datasourceUid":"__expr__","model":{"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"lt","params":[1]}}]}}]}]}]}
+  # ALERT RULES END
 
   # DASHBOARD BEGIN — генерируется monitoring/build_dashboard.py, не править руками
   dashboard_backend:

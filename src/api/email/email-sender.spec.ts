@@ -78,6 +78,21 @@ describe('EmailSender', () => {
     );
   });
 
+  it('заводит счётчики неудач с нуля при запуске', async () => {
+    const { sender, metrics } = setup(vi.fn());
+
+    sender.onApplicationBootstrap();
+    await sender.onModuleDestroy();
+
+    const text = await metrics.registry.metrics();
+
+    for (const type of ['INVITATION', 'PASSWORD_RESET']) {
+      expect(text).toContain(
+        `outbox_send_total{queue="email",type="${type}",result="failed"} 0`,
+      );
+    }
+  });
+
   it('отправляет письмо со ссылкой на приглашение', async () => {
     const send = vi.fn().mockResolvedValue('msg-1');
     const { sender, update } = setup(send);
