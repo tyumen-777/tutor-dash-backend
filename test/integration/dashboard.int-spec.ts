@@ -120,6 +120,8 @@ describe('Финансы на дашборде (реальная база)', () 
     expect(summary.finance).toEqual({
       // 3 занятия × 1000 ₽ из первого декабрьского пакета
       revenue: '3000.00',
+      // Ноябрьские занятия были 21-го и 22-го, а сравниваются 1–15 ноября
+      previousRevenue: '0.00',
       teacherPay: '1650.00',
       otherExpenses: '1000.00',
       profit: '350.00',
@@ -291,5 +293,163 @@ describe('Что требует действий на дашборде (реал
     }
 
     expect((await dashboard.getSummary(session)).teachers).toHaveLength(7);
+  });
+});
+
+describe('Ученики и продления на дашборде (реальная база)', () => {
+  const { prisma, payments, lessons, dashboard } = useDatabase();
+
+  /** «Сегодня» — 15 декабря: 30 дней — с 16 ноября, 60 дней — с 17 октября. */
+  async function setup() {
+    const school = await createSchoolWithStudent(prisma);
+    const { session, organization, teacher } = school;
+    let hour = 8;
+
+    return {
+      ...school,
+      addStudent: () => createStudent(prisma, organization.id, teacher.id),
+      pay: (studentId: string, paidOn: string, lessonsCount = 1) =>
+        payments.createPayment(session, {
+          studentId,
+          amount: 1000 * lessonsCount,
+          lessonsCount,
+          paidOn,
+          method: 'CASH',
+        }),
+      // Каждое занятие в свой час: у преподавателя они не пересекаются
+      hold: (
+        studentId: string,
+        day: string,
+        attendance: 'ATTENDED' | 'MISSED' = 'ATTENDED',
+      ) =>
+        lessons.createLesson(session, {
+          studentId,
+          teacherId: teacher.id,
+          startsAt: moscow(day, `${String(hour++).padStart(2, '0')}:00`),
+          durationMin: 60,
+          attendance,
+        }),
+      setStatus: (id: string, status: 'PAUSED' | 'ARCHIVED') =>
+        prisma.student.update({ where: { id }, data: { status } }),
+      summary: () => dashboard.getSummary(session),
+    };
+  }
+
+  it('занимающиеся, пришедшие и ушедшие считаются по занятиям', async () => {
+    const school = await setup();
+    const { student: regular, addStudent, hold, setStatus } = school;
+    const [joined, left, archived, paused, missed, longGone] = [
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+    ];
+
+    await hold(regular.id, '2026-11-10');
+    await hold(regular.id, '2026-12-10');
+    // Граница: ровно 30-й день, считая сегодня
+    await hold(joined.id, '2026-11-16');
+    await hold(left.id, '2026-11-15');
+    await hold(archived.id, '2026-12-05');
+    await setStatus(archived.id, 'ARCHIVED');
+    await hold(paused.id, '2026-11-12');
+    await setStatus(paused.id, 'PAUSED');
+    // Пропуск — не посещение
+    await hold(missed.id, '2026-12-11', 'MISSED');
+    await hold(longGone.id, '2026-10-10');
+
+    expect((await school.summary()).students).toMatchObject({
+      attendingCount: 2,
+      joinedCount: 1,
+      leftCount: 2,
+    });
+  });
+
+  it('продления: заранее, в срок, поздно и ещё не ясно', async () => {
+    const school = await setup();
+    const { student: early, addStudent, pay, hold, setStatus } = school;
+    const [onTime, late, never, undecided, paused] = [
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+      await addStudent(),
+    ];
+
+    for (const { id } of [early, onTime, late, never, paused]) {
+      await pay(id, '2026-11-02');
+      await hold(id, '2026-11-20');
+    }
+
+    await pay(early.id, '2026-11-18');
+    await pay(onTime.id, '2026-12-04');
+    await pay(late.id, '2026-12-05');
+    await setStatus(paused.id, 'PAUSED');
+    // С окончания прошло меньше 14 дней
+    await pay(undecided.id, '2026-11-02');
+    await hold(undecided.id, '2026-12-08');
+
+    expect((await school.summary()).renewals).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+      endedCount: 4,
+      renewedCount: 2,
+    });
+  });
+
+  it('новая школа: продлений и занимающихся нет', async () => {
+    const { summary } = await setup();
+    const { students, renewals } = await summary();
+
+    expect(students).toMatchObject({
+      attendingCount: 0,
+      joinedCount: 0,
+      leftCount: 0,
+    });
+    expect(renewals).toMatchObject({ endedCount: 0, renewedCount: 0 });
+  });
+
+  it('выручка сравнивается с теми же днями прошлого месяца', async () => {
+    const { student, pay, hold, summary } = await setup();
+
+    await pay(student.id, '2026-11-01', 4);
+    await hold(student.id, '2026-11-15');
+    // 16 ноября в сравнение с 1–15 декабря не входит
+    await hold(student.id, '2026-11-16');
+    await hold(student.id, '2026-12-01');
+
+    expect((await summary()).finance).toMatchObject({
+      revenue: '1000.00',
+      previousRevenue: '1000.00',
+    });
+  });
+
+  it('срок оплаты — первое занятие, на которое не хватает пакета', async () => {
+    const { session, student, teacher, pay, hold, summary } = await setup();
+    const plan = (day: string) =>
+      lessons.scheduleLesson(session, {
+        studentId: student.id,
+        teacherId: teacher.id,
+        startsAt: moscow(day, '15:00'),
+        durationMin: 60,
+      });
+    const deadline = async () =>
+      (await summary()).lowBalanceStudents[0].firstUnpaidLessonAt;
+
+    expect(await deadline()).toBeNull();
+
+    await pay(student.id, '2026-12-01');
+    await plan('2026-12-16');
+    // Единственное занятие в расписании оплачено
+    expect(await deadline()).toBeNull();
+
+    await plan('2026-12-18');
+    expect(await deadline()).toBe(moscow('2026-12-18', '15:00'));
+
+    // Пакет закончился, следующее занятие уже не оплачено
+    await hold(student.id, '2026-12-14');
+    expect(await deadline()).toBe(moscow('2026-12-16', '15:00'));
   });
 });

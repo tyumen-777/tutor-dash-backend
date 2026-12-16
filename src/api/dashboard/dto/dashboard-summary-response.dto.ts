@@ -62,6 +62,14 @@ const lowBalanceStudentSchema = studentRefSchema.extend({
       description: 'Start of the last completed lesson in ISO 8601 format.',
       examples: ['2026-10-29T15:00:00.000Z'],
     }),
+  firstUnpaidLessonAt: z.iso
+    .datetime()
+    .nullable()
+    .meta({
+      description:
+        'Start of the first scheduled lesson not covered by paid lessons. Null when nothing like that is scheduled.',
+      examples: ['2026-11-03T15:00:00.000Z'],
+    }),
   teachers: z
     .array(
       z.object({
@@ -118,6 +126,10 @@ export const dashboardSummaryResponseSchema = z
           'Earned this month: held lessons priced by their package (package price / lessons in it).',
           '186000.00',
         ),
+        previousRevenue: money(
+          'Earned in the same days of the previous month.',
+          '171000.00',
+        ),
         teacherPay: money(
           'Teacher pay accrued for lessons held this month, paid out or not.',
           '96000.00',
@@ -149,11 +161,37 @@ export const dashboardSummaryResponseSchema = z
       activeCount: count('Active students.', 418),
       pausedCount: count('Students on pause.', 18),
       newCount: count('Students added in the last 30 days.', 23),
+      attendingCount: count(
+        'Students who attended a lesson in the last 30 days, not archived or paused.',
+        396,
+      ),
+      joinedCount: count(
+        'Attending students whose first lesson was in the last 30 days.',
+        21,
+      ),
+      leftCount: count(
+        'Students who attended in the last 60 days but are archived now or have not attended for 30 days; paused excluded.',
+        9,
+      ),
       lowBalanceCount: count(
         'Active students with 0 or 1 paid lesson left.',
         7,
       ),
     }),
+    renewals: z
+      .object({
+        from: z.iso.date().meta({ examples: ['2026-09-16'] }),
+        to: z.iso.date().meta({ examples: ['2026-10-15'] }),
+        endedCount: count('Students whose package ran out in the period.', 10),
+        renewedCount: count(
+          'Those who bought the next package in advance or within 14 days.',
+          8,
+        ),
+      })
+      .meta({
+        description:
+          'Renewals for packages that ran out in a 30-day period ending 15 days ago, so everyone has had 14 days to renew. Paused students excluded.',
+      }),
     lessons: z.object({
       todayCount: count('Lessons today, not canceled or rescheduled.', 12),
       completedCount: count('Completed lessons this month.', 240),

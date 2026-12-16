@@ -6,6 +6,8 @@ export type FinanceInput = {
   paidExpenses: Prisma.Decimal;
   // Стоимость проведённых в месяце занятий по цене урока в их пакетах
   revenue: Prisma.Decimal;
+  // То же за те же дни прошлого месяца
+  previousRevenue: Prisma.Decimal;
   // Начислено преподавателям за занятия месяца, выплачено или нет
   teacherPay: Prisma.Decimal;
   // Оплаченные расходы месяца, кроме выплат преподавателям
@@ -30,6 +32,7 @@ export function buildFinance(input: FinanceInput) {
 
   return {
     revenue: money(input.revenue),
+    previousRevenue: money(input.previousRevenue),
     teacherPay: money(input.teacherPay),
     otherExpenses: money(input.otherExpenses),
     profit: money(profit),

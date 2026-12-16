@@ -19,6 +19,7 @@ import {
   schoolToday,
   startOfSchoolDay,
 } from './school-date.js';
+import { getAttendance, getRenewals } from './student-metrics.js';
 
 type OrganizationSession = OrgMemberSession;
 
@@ -64,6 +65,11 @@ export class DashboardService {
       gte: startOfSchoolDay(from, timezone),
       lt: startOfSchoolDay(addDays(today, 1), timezone),
     };
+    const previousLessons = {
+      gte: startOfSchoolDay(previous.from, timezone),
+      lt: startOfSchoolDay(addDays(previous.to, 1), timezone),
+    };
+    const metricsParams = { organizationId, today, timezone };
 
     const [
       income,
@@ -78,6 +84,8 @@ export class DashboardService {
       unmarkedLessons,
       lessonDebts,
       withoutLessons,
+      attendance,
+      renewals,
     ] = await Promise.all([
       this.sumPayments(organizationId, from, today),
       this.sumPayments(organizationId, previous.from, previous.to),
@@ -85,7 +93,13 @@ export class DashboardService {
         ? this.getExpenses(organizationId, from, today)
         : Promise.resolve(null),
       canSeeExpenses
-        ? this.getEarnings(organizationId, from, today, monthLessons)
+        ? this.getEarnings(
+            organizationId,
+            from,
+            today,
+            monthLessons,
+            previousLessons,
+          )
         : Promise.resolve(null),
       this.getStudentCounts(organizationId, today),
       this.getLessonCounts(organizationId, monthLessons, today, timezone),
@@ -95,6 +109,8 @@ export class DashboardService {
       this.getUnmarkedLessons(organizationId),
       this.getLessonDebts(organizationId),
       this.getStudentsWithoutLessons(organizationId),
+      getAttendance(this.prisma, metricsParams),
+      getRenewals(this.prisma, metricsParams),
     ]);
 
     return {
@@ -121,8 +137,10 @@ export class DashboardService {
           : null,
       students: {
         ...students,
+        ...attendance,
         lowBalanceCount: lowBalanceStudents.count,
       },
+      renewals,
       lessons,
       todayLessons,
       teachers,
@@ -179,6 +197,24 @@ export class DashboardService {
     };
   }
 
+  private revenueQuery(
+    organizationId: string,
+    period: { gte: Date; lt: Date },
+  ) {
+    return this.prisma.$queryRaw<{ amount: Prisma.Decimal | null }[]>`
+      SELECT ROUND(SUM(s."price" / s."lessonsTotal"), 2) AS "amount"
+      FROM "subscription_usages" u
+      JOIN "lessons" l ON l."id" = u."lessonId"
+      JOIN "student_subscriptions" s ON s."id" = u."subscriptionId"
+      LEFT JOIN "lesson_debts" d
+        ON d."lessonId" = u."lessonId" AND d."studentId" = u."studentId"
+      WHERE u."organizationId" = ${organizationId}
+        AND u."type" = 'LESSON'
+        AND l."status" = 'COMPLETED'
+        AND COALESCE(d."settledAt", l."startsAt") >= ${period.gte}
+        AND COALESCE(d."settledAt", l."startsAt") < ${period.lt}`;
+  }
+
   /**
    * Заработанное за месяц и обязательства школы на сегодня.
    * Цена занятия — цена пакета, из которого оно списано, делённая на
@@ -190,62 +226,60 @@ export class DashboardService {
     from: string,
     to: string,
     monthLessons: { gte: Date; lt: Date },
+    previousLessons: { gte: Date; lt: Date },
   ) {
     const zero = new Prisma.Decimal(0);
-    const [[earned], [prepaid], teacherPay, otherExpenses, teacherDebt] =
-      await this.prisma.$transaction([
-        this.prisma.$queryRaw<{ amount: Prisma.Decimal | null }[]>`
-          SELECT ROUND(SUM(s."price" / s."lessonsTotal"), 2) AS "amount"
-          FROM "subscription_usages" u
-          JOIN "lessons" l ON l."id" = u."lessonId"
-          JOIN "student_subscriptions" s ON s."id" = u."subscriptionId"
-          LEFT JOIN "lesson_debts" d
-            ON d."lessonId" = u."lessonId" AND d."studentId" = u."studentId"
-          WHERE u."organizationId" = ${organizationId}
-            AND u."type" = 'LESSON'
-            AND l."status" = 'COMPLETED'
-            AND COALESCE(d."settledAt", l."startsAt") >= ${monthLessons.gte}
-            AND COALESCE(d."settledAt", l."startsAt") < ${monthLessons.lt}`,
-        this.prisma.$queryRaw<{ amount: Prisma.Decimal | null }[]>`
+    const [
+      [earned],
+      [previousEarned],
+      [prepaid],
+      teacherPay,
+      otherExpenses,
+      teacherDebt,
+    ] = await this.prisma.$transaction([
+      this.revenueQuery(organizationId, monthLessons),
+      this.revenueQuery(organizationId, previousLessons),
+      this.prisma.$queryRaw<{ amount: Prisma.Decimal | null }[]>`
           SELECT ROUND(SUM(s."price" * s."lessonsLeft" / s."lessonsTotal"), 2)
             AS "amount"
           FROM "student_subscriptions" s
           WHERE s."organizationId" = ${organizationId}
             AND s."status" <> 'CANCELED'
             AND s."lessonsLeft" > 0`,
-        this.prisma.lesson.aggregate({
-          where: {
-            organizationId,
-            status: LessonStatus.COMPLETED,
-            startsAt: monthLessons,
+      this.prisma.lesson.aggregate({
+        where: {
+          organizationId,
+          status: LessonStatus.COMPLETED,
+          startsAt: monthLessons,
+        },
+        _sum: { teacherPay: true },
+      }),
+      // Выплаты преподавателям уже учтены начислением за занятия
+      this.prisma.expense.aggregate({
+        where: {
+          organizationId,
+          status: ExpenseStatus.PAID,
+          payoutLessons: { none: {} },
+          spentOn: {
+            gte: new Date(`${from}T00:00:00.000Z`),
+            lte: new Date(`${to}T00:00:00.000Z`),
           },
-          _sum: { teacherPay: true },
-        }),
-        // Выплаты преподавателям уже учтены начислением за занятия
-        this.prisma.expense.aggregate({
-          where: {
-            organizationId,
-            status: ExpenseStatus.PAID,
-            payoutLessons: { none: {} },
-            spentOn: {
-              gte: new Date(`${from}T00:00:00.000Z`),
-              lte: new Date(`${to}T00:00:00.000Z`),
-            },
-          },
-          _sum: { amount: true },
-        }),
-        this.prisma.lesson.aggregate({
-          where: {
-            organizationId,
-            status: LessonStatus.COMPLETED,
-            payoutExpenseId: null,
-          },
-          _sum: { teacherPay: true },
-        }),
-      ]);
+        },
+        _sum: { amount: true },
+      }),
+      this.prisma.lesson.aggregate({
+        where: {
+          organizationId,
+          status: LessonStatus.COMPLETED,
+          payoutExpenseId: null,
+        },
+        _sum: { teacherPay: true },
+      }),
+    ]);
 
     return {
       revenue: new Prisma.Decimal(earned?.amount ?? zero),
+      previousRevenue: new Prisma.Decimal(previousEarned?.amount ?? zero),
       prepaid: new Prisma.Decimal(prepaid?.amount ?? zero),
       teacherPay: teacherPay._sum.teacherPay ?? zero,
       otherExpenses: otherExpenses._sum.amount ?? zero,
@@ -454,7 +488,7 @@ export class DashboardService {
     const top = lowBalance.slice(0, LOW_BALANCE_LIMIT);
     const studentIds = top.map((student) => student.id);
 
-    const [lastPayments, lastLessons] = await Promise.all([
+    const [lastPayments, lastLessons, unpaidLessons] = await Promise.all([
       this.prisma.payment.groupBy({
         by: ['studentId'],
         where: {
@@ -479,6 +513,22 @@ export class DashboardService {
           }),
         ),
       ),
+      // Первое запланированное занятие, на которое уже не хватит оплаченных.
+      // Неотмеченные прошедшие тоже считаются: отметка спишет и их
+      Promise.all(
+        top.map((student) =>
+          this.prisma.lesson.findFirst({
+            where: {
+              organizationId,
+              status: LessonStatus.SCHEDULED,
+              participants: { some: { studentId: student.id } },
+            },
+            orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+            skip: Math.max(0, student.lessonsLeft),
+            select: { startsAt: true },
+          }),
+        ),
+      ),
     ]);
     const lastPaidAtByStudent = new Map(
       lastPayments.map((payment) => [payment.studentId, payment._max.paidAt]),
@@ -497,6 +547,8 @@ export class DashboardService {
           // Оплата хранится как полдень UTC, поэтому дата берётся из UTC
           lastPaidOn: lastPaidAt ? lastPaidAt.toISOString().slice(0, 10) : null,
           lastLessonAt: lastLessons[index]?.startsAt.toISOString() ?? null,
+          firstUnpaidLessonAt:
+            unpaidLessons[index]?.startsAt.toISOString() ?? null,
         };
       }),
     };

@@ -13,6 +13,7 @@ describe('buildFinance', () => {
         income: d(12000),
         paidExpenses: d(5000),
         revenue: d(3000),
+        previousRevenue: d(4500),
         teacherPay: d(1600),
         otherExpenses: d(1000),
         prepaid: d(9000),
@@ -20,6 +21,7 @@ describe('buildFinance', () => {
       }),
     ).toEqual({
       revenue: '3000.00',
+      previousRevenue: '4500.00',
       teacherPay: '1600.00',
       otherExpenses: '1000.00',
       profit: '400.00',
@@ -35,6 +37,7 @@ describe('buildFinance', () => {
         income: d(0),
         paidExpenses: d('30000.50'),
         revenue: d('1666.67'),
+        previousRevenue: d(0),
         teacherPay: d(1000),
         otherExpenses: d(30000),
         prepaid: d(0),
