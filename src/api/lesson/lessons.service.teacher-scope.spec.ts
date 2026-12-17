@@ -42,7 +42,6 @@ function createPrisma() {
       findFirst: vi.fn().mockResolvedValue({
         id: OWN_TEACHER,
         isActive: true,
-        hourlyRate: new Prisma.Decimal(1000),
       }),
     },
     lesson: {

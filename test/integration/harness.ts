@@ -13,6 +13,8 @@ import { PeriodLocksService } from '../../src/api/period-lock/period-locks.servi
 import { ScheduleRulesService } from '../../src/api/schedule/schedule-rules.service.js';
 import { ScheduleTopUp } from '../../src/api/schedule/schedule-top-up.js';
 import { StudentsService } from '../../src/api/student/students.service.js';
+import { TeacherRatesService } from '../../src/api/teacher/teacher-rates.service.js';
+import { TeachersService } from '../../src/api/teacher/teachers.service.js';
 import { PrismaService } from '../../src/infra/prisma/prisma.service.js';
 
 /**
@@ -42,6 +44,8 @@ export function createHarness() {
     students: new StudentsService(prisma),
     scheduleRules: new ScheduleRulesService(prisma),
     scheduleTopUp: new ScheduleTopUp(prisma),
+    teachers: new TeachersService(prisma),
+    teacherRates: new TeacherRatesService(prisma),
     expenses,
     payouts: new PayoutsService(prisma, expenses),
     periodLocks: new PeriodLocksService(prisma),
@@ -148,8 +152,14 @@ export function createTeacher(
     data: {
       organizationId,
       fullName: `Преподаватель ${randomUUID().slice(0, 4)}`,
-      hourlyRate,
       startedOn: new Date('2026-01-01T00:00:00.000Z'),
+      rates: {
+        create: {
+          organizationId,
+          hourlyRate,
+          effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+        },
+      },
     },
   });
 }

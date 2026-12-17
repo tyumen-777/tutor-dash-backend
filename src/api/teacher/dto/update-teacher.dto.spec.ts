@@ -13,14 +13,12 @@ describe('updateTeacherSchema', () => {
         fullName: ' Иванова Мария ',
         email: ' Teacher@Example.COM ',
         telegram: 't.me/maria_teacher',
-        hourlyRate: '1250.50',
         startedOn: '2026-09-01',
       }),
     ).toEqual({
       fullName: 'Иванова Мария',
       email: 'teacher@example.com',
       telegram: 'maria_teacher',
-      hourlyRate: 1250.5,
       startedOn: '2026-09-01',
     });
   });
@@ -34,8 +32,7 @@ describe('updateTeacherSchema', () => {
   it.each([
     ['empty full name', { fullName: ' ' }],
     ['null full name', { fullName: null }],
-    ['null hourly rate', { hourlyRate: null }],
-    ['negative hourly rate', { hourlyRate: -1 }],
+    ['hourly rate, which has its own endpoint', { hourlyRate: 1500 }],
     ['invalid email', { email: 'not-an-email' }],
     ['invalid start date', { startedOn: '2026-13-01' }],
     ['unknown field', { isActive: false }],

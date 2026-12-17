@@ -32,9 +32,21 @@ export const teacherResponseSchema = z
         examples: ['maria_teacher'],
       }),
     hourlyRate: z.string().meta({
-      description: 'Hourly rate as a decimal string with 2 fraction digits.',
+      description:
+        'Hourly rate in effect today as a decimal string with 2 fraction digits.',
       examples: ['1500.00'],
     }),
+    rateHistory: z
+      .array(
+        z.object({
+          effectiveFrom: z.iso.date().meta({ examples: ['2026-10-01'] }),
+          hourlyRate: z.string().meta({ examples: ['1500.00'] }),
+        }),
+      )
+      .meta({
+        description:
+          'Rates that have already started, from the earliest; a lesson is paid at the rate of its date. Upcoming rates are not included.',
+      }),
     startedOn: z.iso.date().meta({
       description: 'Employment start date (YYYY-MM-DD).',
       examples: ['2026-10-01'],

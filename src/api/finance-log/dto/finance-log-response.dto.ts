@@ -19,7 +19,7 @@ export const financeLogResponseSchema = z
     entityType: financeLogEntitySchema,
     entityId: z.uuid().meta({
       description:
-        'ID of the payment or refund, or of the SALARY expense for a payout.',
+        'ID of the payment, refund or teacher rate, or of the SALARY expense for a payout.',
       examples: ['01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b'],
     }),
     description: z.string().meta({

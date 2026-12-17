@@ -16,7 +16,9 @@ import {
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { lockStudent, settleLessonDebts } from '../shared/lesson-debt.js';
+import { schoolToday } from '../dashboard/school-date.js';
 import { assertPeriodsOpen } from '../shared/period-lock.js';
+import { lockTeacherRates, rateOn } from '../shared/teacher-rate.js';
 import {
   resolveTeacherScope,
   type TeacherScope,
@@ -226,7 +228,7 @@ export class LessonsService {
       }),
       this.prisma.teacher.findFirst({
         where: { id: dto.teacherId, organizationId },
-        select: { id: true, isActive: true, hourlyRate: true },
+        select: { id: true, isActive: true },
       }),
     ]);
 
@@ -284,6 +286,13 @@ export class LessonsService {
       lesson = await this.prisma.$transaction(async (tx) => {
         await assertPeriodsOpen(tx, organizationId, [startsAt]);
 
+        const teacherRate = await this.getRateForLesson(
+          tx,
+          teacher.id,
+          startsAt,
+          timezone,
+        );
+
         await lockStudent(tx, dto.studentId);
 
         const created = await tx.lesson.create({
@@ -295,9 +304,9 @@ export class LessonsService {
             status: LessonStatus.COMPLETED,
             topic: dto.topic ?? null,
             homework: dto.homework ?? null,
-            teacherRate: teacher.hourlyRate,
+            teacherRate,
             teacherPay: calculateTeacherPay(
-              teacher.hourlyRate,
+              teacherRate,
               dto.durationMin,
               missedPayShare,
             ),
@@ -456,7 +465,11 @@ export class LessonsService {
   ): Promise<LessonResponseDto> {
     const organizationId = this.getOrganizationId(session);
     const scope = await this.getScope(organizationId, session);
-    const { startsAt } = await this.findLesson(organizationId, id, scope);
+    const { startsAt, teacherId } = await this.findLesson(
+      organizationId,
+      id,
+      scope,
+    );
 
     if (startsAt.getTime() > Date.now()) {
       throw new BadRequestException('Lesson has not started yet');
@@ -467,6 +480,8 @@ export class LessonsService {
     const held = await this.prisma.$transaction(async (tx) => {
       await assertPeriodsOpen(tx, organizationId, [startsAt]);
 
+      const rates = await lockTeacherRates(tx, teacherId, 'share');
+
       // Статус в условии: второе нажатие или параллельная отмена не пройдут.
       // Строка занятия блокируется раньше ученика — как в cancelLesson
       const { count } = await tx.lesson.updateMany({
@@ -475,7 +490,7 @@ export class LessonsService {
           organizationId,
           status: LessonStatus.SCHEDULED,
           startsAt,
-          teacherId: scope?.teacherId,
+          teacherId,
         },
         data: { status: LessonStatus.COMPLETED, completedAt: new Date() },
       });
@@ -489,10 +504,10 @@ export class LessonsService {
         select: {
           startsAt: true,
           endsAt: true,
-          teacher: { select: { hourlyRate: true } },
           participants: { select: { studentId: true } },
           organization: {
             select: {
+              timezone: true,
               missedLessonPayNumerator: true,
               missedLessonPayDenominator: true,
             },
@@ -502,14 +517,19 @@ export class LessonsService {
       const missedPayShare = missed
         ? this.organizationMissedShare(lesson.organization)
         : null;
-      const { hourlyRate } = lesson.teacher;
+      // Ставка на дату занятия, а не на день отметки
+      const teacherRate = this.rateForLesson(
+        rates,
+        lesson.startsAt,
+        lesson.organization.timezone,
+      );
 
       await tx.lesson.update({
         where: { id },
         data: {
-          teacherRate: hourlyRate,
+          teacherRate,
           teacherPay: calculateTeacherPay(
-            hourlyRate,
+            teacherRate,
             Math.round(
               (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
             ),
@@ -703,24 +723,10 @@ export class LessonsService {
       throw this.paidOutException();
     }
 
-    // Ставка зафиксирована при внесении; новая берётся только при смене преподавателя
-    let teacherRate = lesson.teacherRate;
+    const teacherId = dto.teacherId ?? lesson.teacherId;
 
-    if (teacherChanged || !teacherRate) {
-      const teacher = await this.prisma.teacher.findFirst({
-        where: { id: dto.teacherId ?? lesson.teacherId, organizationId },
-        select: { isActive: true, hourlyRate: true },
-      });
-
-      if (!teacher) {
-        throw new BadRequestException('Teacher not found');
-      }
-
-      if (teacherChanged && !teacher.isActive) {
-        throw new BadRequestException('Teacher is archived');
-      }
-
-      teacherRate = teacher.hourlyRate;
+    if (teacherChanged) {
+      await this.assertActiveTeacher(organizationId, teacherId);
     }
 
     // Доля за пропуск: прежняя, если отметка не менялась; при новой
@@ -754,6 +760,18 @@ export class LessonsService {
           ]);
         }
 
+        // Без изменения оплаты начисление не трогаем: его мог параллельно
+        // пересчитать администратор, сменив ставку
+        const pay = changesPay
+          ? await this.recalculatePay(tx, {
+              lesson,
+              teacherId,
+              startsAt,
+              durationMin,
+              missedPayShare,
+            })
+          : {};
+
         // Условия защищают от параллельной отмены и выплаты
         const { count } = await tx.lesson.updateMany({
           where: {
@@ -766,14 +784,7 @@ export class LessonsService {
             teacherId: dto.teacherId,
             startsAt,
             endsAt: new Date(startsAt.getTime() + durationMin * MINUTE_MS),
-            teacherRate,
-            teacherPay: calculateTeacherPay(
-              teacherRate,
-              durationMin,
-              missedPayShare,
-            ),
-            missedPayNumerator: missedPayShare?.numerator ?? null,
-            missedPayDenominator: missedPayShare?.denominator ?? null,
+            ...pay,
             topic: dto.topic === undefined ? undefined : dto.topic || null,
             homework:
               dto.homework === undefined ? undefined : dto.homework || null,
@@ -1243,6 +1254,85 @@ export class LessonsService {
     }
 
     return organizationId;
+  }
+
+  /**
+   * Начисление после правки занятия. Ставка остаётся зафиксированной, пока
+   * не сменился преподаватель или занятие не перенесли на дату, где действует
+   * другая ставка: иначе правка времени отменяла бы решение «не пересчитывать».
+   */
+  private async recalculatePay(
+    tx: Prisma.TransactionClient,
+    change: {
+      lesson: { id: string; teacherId: string; startsAt: Date };
+      teacherId: string;
+      startsAt: Date;
+      durationMin: number;
+      missedPayShare: PayShare | null;
+    },
+  ) {
+    const { lesson, teacherId, startsAt, durationMin, missedPayShare } = change;
+
+    // Прежнего преподавателя блокируем тоже: пересчёт его ставки
+    // не должен задеть занятие, которое уходит к другому
+    const ratesByTeacher = new Map<
+      string,
+      Awaited<ReturnType<typeof lockTeacherRates>>
+    >();
+
+    for (const id of [...new Set([lesson.teacherId, teacherId])].sort()) {
+      ratesByTeacher.set(id, await lockTeacherRates(tx, id, 'share'));
+    }
+
+    const rates = ratesByTeacher.get(teacherId) ?? [];
+    // Перечитываем под блокировкой: ставку могли пересчитать только что
+    const current = await tx.lesson.findUniqueOrThrow({
+      where: { id: lesson.id },
+      select: {
+        teacherRate: true,
+        organization: { select: { timezone: true } },
+      },
+    });
+    const { timezone } = current.organization;
+    const before = rateOn(rates, schoolToday(timezone, lesson.startsAt));
+    const after = rateOn(rates, schoolToday(timezone, startsAt));
+    const keepRate = teacherId === lesson.teacherId && before?.id === after?.id;
+    const teacherRate =
+      keepRate && current.teacherRate
+        ? current.teacherRate
+        : this.rateForLesson(rates, startsAt, timezone);
+
+    return {
+      teacherRate,
+      teacherPay: calculateTeacherPay(teacherRate, durationMin, missedPayShare),
+      missedPayNumerator: missedPayShare?.numerator ?? null,
+      missedPayDenominator: missedPayShare?.denominator ?? null,
+    };
+  }
+
+  private async getRateForLesson(
+    tx: Prisma.TransactionClient,
+    teacherId: string,
+    startsAt: Date,
+    timezone: string,
+  ): Promise<Prisma.Decimal> {
+    const rates = await lockTeacherRates(tx, teacherId, 'share');
+
+    return this.rateForLesson(rates, startsAt, timezone);
+  }
+
+  private rateForLesson(
+    rates: Awaited<ReturnType<typeof lockTeacherRates>>,
+    startsAt: Date,
+    timezone: string,
+  ): Prisma.Decimal {
+    const rate = rateOn(rates, schoolToday(timezone, startsAt));
+
+    if (!rate) {
+      throw new ConflictException('Teacher has no hourly rate');
+    }
+
+    return rate.hourlyRate;
   }
 
   private organizationMissedShare(organization: {

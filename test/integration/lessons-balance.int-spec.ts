@@ -3,6 +3,7 @@ import { ConflictException } from '@nestjs/common';
 import {
   createSchoolWithStudent,
   createStudent,
+  createTeacher,
   expectLedgerConsistent,
   lessonsLeft,
   moscow,
@@ -144,14 +145,7 @@ describe('Списание занятий (реальная база)', () => {
     const { session, student, teacher, organization } =
       await createSchoolWithStudent(prisma);
     // Второе занятие ведёт другой преподаватель, чтобы не мешал запрет пересечений
-    const otherTeacher = await prisma.teacher.create({
-      data: {
-        organizationId: organization.id,
-        fullName: 'Второй преподаватель',
-        hourlyRate: 600,
-        startedOn: new Date('2026-01-01T00:00:00.000Z'),
-      },
-    });
+    const otherTeacher = await createTeacher(prisma, organization.id);
 
     await payments.createPayment(session, {
       studentId: student.id,

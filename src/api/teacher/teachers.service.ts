@@ -5,9 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Prisma, type Teacher } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { LessonStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { schoolToday } from '../dashboard/school-date.js';
+import { rateDate, rateOn } from '../shared/teacher-rate.js';
 import { revokeTeacherAccess } from './teacher-access.js';
 import type { ArchiveTeacherDto } from './dto/archive-teacher.dto.js';
 import type { CreateTeacherDto } from './dto/create-teacher.dto.js';
@@ -19,8 +21,21 @@ import type {
 } from './dto/teacher-response.dto.js';
 
 type OrganizationSession = {
+  user: { id: string };
   session: { activeOrganizationId?: string | null };
 };
+
+const teacherInclude = {
+  organization: { select: { timezone: true } },
+  rates: {
+    orderBy: { effectiveFrom: 'asc' },
+    select: { id: true, effectiveFrom: true, hourlyRate: true },
+  },
+} satisfies Prisma.TeacherInclude;
+
+type TeacherWithRates = Prisma.TeacherGetPayload<{
+  include: typeof teacherInclude;
+}>;
 
 @Injectable()
 export class TeachersService {
@@ -53,6 +68,7 @@ export class TeachersService {
         orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
         take: query.limit,
         skip: query.offset,
+        include: teacherInclude,
       }),
       this.prisma.teacher.count({ where }),
     ]);
@@ -70,7 +86,7 @@ export class TeachersService {
     id: string,
   ): Promise<TeacherResponseDto> {
     const organizationId = this.getOrganizationId(session);
-    const teacher = await this.findTeacher(organizationId, id);
+    const teacher = await this.findTeacher(organizationId, id, teacherInclude);
 
     return this.toTeacherResponse(teacher);
   }
@@ -140,7 +156,10 @@ export class TeachersService {
       // Уволенный учитель теряет вход в личный кабинет
       await revokeTeacherAccess(tx, organizationId, teacher);
 
-      return tx.teacher.findUniqueOrThrow({ where: { id } });
+      return tx.teacher.findUniqueOrThrow({
+        where: { id },
+        include: teacherInclude,
+      });
     });
 
     return this.toTeacherResponse(archivedTeacher);
@@ -253,9 +272,17 @@ export class TeachersService {
         email: dto.email ?? null,
         phone: dto.phone ?? null,
         telegram: dto.telegram ?? null,
-        hourlyRate: dto.hourlyRate.toFixed(2),
         startedOn: this.parseDate(dto.startedOn),
+        rates: {
+          create: {
+            organizationId,
+            effectiveFrom: this.parseDate(dto.startedOn),
+            hourlyRate: dto.hourlyRate.toFixed(2),
+            createdByUserId: session.user.id,
+          },
+        },
       },
+      include: teacherInclude,
     });
 
     return this.toTeacherResponse(teacher);
@@ -296,10 +323,9 @@ export class TeachersService {
           email: dto.email,
           phone: dto.phone,
           telegram: dto.telegram,
-          // Ставка уже созданных занятий зафиксирована в Lesson.teacherRate
-          hourlyRate: dto.hourlyRate?.toFixed(2),
           startedOn,
         },
+        include: teacherInclude,
       });
 
       return this.toTeacherResponse(updated);
@@ -366,14 +392,25 @@ export class TeachersService {
     return organizationId;
   }
 
-  private toTeacherResponse(teacher: Teacher): TeacherResponseDto {
+  private toTeacherResponse(teacher: TeacherWithRates): TeacherResponseDto {
+    const today = schoolToday(teacher.organization.timezone);
+    const current = rateOn(teacher.rates, today);
+    const started = teacher.rates.filter((rate) => rateDate(rate) <= today);
+    // До первой ставки занятия оплачиваются по ней же
+    const history = started.length > 0 ? started : current ? [current] : [];
+
     return {
       id: teacher.id,
       fullName: teacher.fullName,
       email: teacher.email,
       phone: teacher.phone,
       telegram: teacher.telegram,
-      hourlyRate: teacher.hourlyRate.toFixed(2),
+      hourlyRate: current?.hourlyRate.toFixed(2) ?? '0.00',
+      // Будущих ставок здесь нет: ответ видит и сам преподаватель
+      rateHistory: history.map((rate) => ({
+        effectiveFrom: rateDate(rate),
+        hourlyRate: rate.hourlyRate.toFixed(2),
+      })),
       startedOn: this.formatDate(teacher.startedOn),
       endedOn: teacher.endedOn ? this.formatDate(teacher.endedOn) : null,
       isActive: teacher.isActive,

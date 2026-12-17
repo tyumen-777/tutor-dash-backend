@@ -4,7 +4,6 @@ import {
   clearableText,
   teacherEmailSchema,
   teacherFullNameSchema,
-  teacherHourlyRateSchema,
   teacherPhoneSchema,
   teacherStartedOnSchema,
   teacherTelegramSchema,
@@ -17,18 +16,13 @@ export const updateTeacherSchema = z
     email: clearableText(teacherEmailSchema),
     phone: clearableText(teacherPhoneSchema),
     telegram: clearableText(teacherTelegramSchema),
-    hourlyRate: teacherHourlyRateSchema.optional().meta({
-      description:
-        'Hourly rate in the organization currency; applies to lessons created after the change.',
-      example: 1500,
-    }),
     startedOn: teacherStartedOnSchema.optional(),
   })
   .strict()
   .meta({
     id: 'UpdateTeacherRequest',
     description:
-      'Teacher fields to change; an empty string or null clears a contact field.',
+      'Teacher fields to change; an empty string or null clears a contact field. The hourly rate is changed via /teachers/{id}/rates.',
   });
 
 export type UpdateTeacherDto = z.infer<typeof updateTeacherSchema>;

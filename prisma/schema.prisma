@@ -40,6 +40,7 @@ model user {
   periodLocks     PeriodLock[]
   passwordResets  PasswordResetToken[]
   emailMessages   EmailMessage[]
+  teacherRates    TeacherRate[]
 }
 
 model session {
@@ -124,6 +125,7 @@ model organization {
   students           Student[]
   guardians          Guardian[]
   teachers           Teacher[]
+  teacherRates       TeacherRate[]
   studentTeachers    StudentTeacher[]
   subscriptionPlans  SubscriptionPlan[]
   subscriptions      StudentSubscription[]
@@ -220,6 +222,7 @@ enum FinanceLogEntity {
   PAYOUT // выплата преподавателю (расход SALARY из POST /payouts)
   PERIOD // закрытие / открытие месяца (PeriodLock)
   REFUND // возврат денег ученику (PaymentRefund)
+  RATE // смена ставки преподавателя (TeacherRate)
 }
 
 enum FinanceLogAction {
@@ -403,7 +406,8 @@ model Teacher {
   email          String?
   // Username в Telegram без «@»
   telegram       String?
-  // Ставка за час; фактическая ставка за занятие фиксируется в Lesson.teacherRate
+  // Не используется: ставки хранятся в TeacherRate. Колонка останется до
+  // следующего релиза, чтобы выкладку можно было откатить
   hourlyRate     Decimal   @default(0) @db.Decimal(12, 2)
   startedOn      DateTime  @db.Date
   // Дата увольнения; заполнена у преподавателей в архиве
@@ -423,10 +427,33 @@ model Teacher {
   expenses      Expense[]
   invitations   invitation[]
   financeLogs   FinanceLog[]
+  rates         TeacherRate[]
 
   @@index([organizationId, isActive])
   @@index([organizationId, fullName])
   @@map("teachers")
+}
+
+// Ставка преподавателя за час, действующая с указанной даты по календарю
+// школы до даты следующей ставки. Ставка проведённого занятия фиксируется
+// в Lesson.teacherRate
+model TeacherRate {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String
+  teacherId       String   @db.Uuid
+  effectiveFrom   DateTime @db.Date
+  hourlyRate      Decimal  @db.Decimal(12, 2)
+  // null — ставка перенесена из Teacher.hourlyRate при миграции
+  createdByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  createdBy    user?        @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([teacherId, effectiveFrom])
+  @@index([organizationId])
+  @@map("teacher_rates")
 }
 
 // Тариф: «8 занятий по 60 минут за 12 000 ₽». Срока действия нет.
