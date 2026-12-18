@@ -93,7 +93,7 @@ services:
       - dokploy-network
 
   grafana:
-    image: grafana/grafana:12.3.0
+    image: grafana/grafana:12.3.11
     labels:
       edudash.config-hash: 'a231c42fdc6f'
     restart: unless-stopped
