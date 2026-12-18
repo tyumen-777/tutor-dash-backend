@@ -1,7 +1,7 @@
 const minimum = {
   major: 22,
-  minor: 22,
-  patch: 1,
+  minor: 23,
+  patch: 5,
 };
 
 const [major, minor, patch] = process.versions.node.split('.').map(Number);

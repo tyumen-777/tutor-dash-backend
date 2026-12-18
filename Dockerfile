@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22.22.1-alpine AS build
+FROM node:22.23.5-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -12,13 +12,13 @@ RUN npm run prisma:generate && npm run build
 # Миграции применяются при старте контейнера (prisma migrate deploy),
 # поэтому prisma должен быть в dependencies, а не в devDependencies.
 
-FROM node:22.22.1-alpine AS prod-deps
+FROM node:22.23.5-alpine AS prod-deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM node:22.22.1-alpine AS runtime
+FROM node:22.23.5-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
