@@ -93,6 +93,15 @@ export const studentResponseSchema = z
           'IANA timezone of the student; null means the organization timezone.',
         examples: ['Asia/Yekaterinburg'],
       }),
+    lessonDuration: z
+      .number()
+      .int()
+      .nullable()
+      .meta({
+        description:
+          'Lesson duration of the student in minutes; null means the school default duration.',
+        examples: [45],
+      }),
     status: z.enum(['LEAD', 'ACTIVE', 'PAUSED', 'ARCHIVED']).meta({
       description: 'Student status.',
       examples: ['ACTIVE'],

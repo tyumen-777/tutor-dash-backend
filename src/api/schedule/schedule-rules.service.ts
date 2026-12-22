@@ -10,6 +10,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { StudentStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { addDays, schoolToday } from '../dashboard/school-date.js';
+import { assertLessonDurationAllowed } from '../shared/lesson-duration.js';
 import { resolveTeacherScope } from '../shared/teacher-scope.js';
 import type {
   CreateScheduleRulesDto,
@@ -84,10 +85,13 @@ export class ScheduleRulesService {
     const { timezone } = organization;
 
     this.assertStartDay(dto.validFrom, timezone);
-    this.assertDuration(dto.durationMin, organization.lessonDurations);
-
     await this.prisma.$transaction(async (tx) => {
-      await this.lockStudent(tx, organizationId, dto.studentId);
+      const student = await this.lockStudent(tx, organizationId, dto.studentId);
+      assertLessonDurationAllowed(
+        dto.durationMin,
+        organization.lessonDurations,
+        student.lessonDuration,
+      );
       await this.assertTeacher(tx, organizationId, dto.teacherId);
 
       const ids: string[] = [];
@@ -128,7 +132,7 @@ export class ScheduleRulesService {
     this.assertStartDay(dto.from, organization.timezone);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.lockStudent(tx, organizationId, studentId);
+      const student = await this.lockStudent(tx, organizationId, studentId);
       const rule = await this.findRule(tx, organizationId, id);
       this.assertNotEnded(rule, dto.from);
 
@@ -140,7 +144,11 @@ export class ScheduleRulesService {
 
       // Прежнюю длительность школа могла отключить — она остаётся
       if (durationMin !== rule.durationMin) {
-        this.assertDuration(durationMin, organization.lessonDurations);
+        assertLessonDurationAllowed(
+          durationMin,
+          organization.lessonDurations,
+          student.lessonDuration,
+        );
       }
 
       const weekday = dto.weekday ?? rule.weekday;
@@ -459,11 +467,11 @@ export class ScheduleRulesService {
     tx: Tx,
     organizationId: string,
     studentId: string,
-  ): Promise<void> {
+  ): Promise<{ lessonDuration: number | null }> {
     await lockStudentSchedule(tx, studentId);
     const student = await tx.student.findFirst({
       where: { id: studentId, organizationId },
-      select: { status: true },
+      select: { status: true, lessonDuration: true },
     });
 
     if (!student) {
@@ -473,6 +481,8 @@ export class ScheduleRulesService {
     if (student.status === StudentStatus.ARCHIVED) {
       throw new BadRequestException('Student is archived');
     }
+
+    return student;
   }
 
   private async assertTeacher(
@@ -523,14 +533,6 @@ export class ScheduleRulesService {
     if (date > addDays(today, MAX_START_DAYS_AHEAD)) {
       throw new BadRequestException(
         'Schedule cannot start more than a year ahead',
-      );
-    }
-  }
-
-  private assertDuration(durationMin: number, enabled: number[]): void {
-    if (!enabled.includes(durationMin)) {
-      throw new BadRequestException(
-        `Lesson duration ${durationMin} min is not enabled in the school settings`,
       );
     }
   }

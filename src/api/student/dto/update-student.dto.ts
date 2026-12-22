@@ -6,6 +6,7 @@ import {
   studentEmailSchema,
   studentFirstNameSchema,
   studentLastNameSchema,
+  studentLessonDurationSchema,
   studentLevelIdSchema,
   studentNoteSchema,
   studentPhoneSchema,
@@ -28,6 +29,8 @@ export const updateStudentSchema = z
     levelId: clearableText(studentLevelIdSchema),
     birthDate: clearableText(studentBirthDateSchema),
     timezone: clearableText(studentTimezoneSchema),
+    // null — длительность школы по умолчанию
+    lessonDuration: clearableText(studentLessonDurationSchema),
     status: studentUpdatableStatusSchema.optional().meta({
       description:
         'LEAD, ACTIVE or PAUSED. An archived student is returned via POST /students/:id/restore.',

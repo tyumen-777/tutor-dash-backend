@@ -14,6 +14,7 @@ import {
   SubscriptionStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { assertLessonDurationAllowed } from '../shared/lesson-duration.js';
 import { getStudentBalances } from '../shared/lesson-debt.js';
 import { schoolToday } from '../dashboard/school-date.js';
 import {
@@ -296,6 +297,10 @@ export class StudentsService {
       await this.assertStudyLevel(organizationId, dto.levelId);
     }
 
+    if (dto.lessonDuration) {
+      await this.assertLessonDuration(organizationId, dto.lessonDuration);
+    }
+
     const student = await this.prisma.student.create({
       data: {
         organizationId,
@@ -313,6 +318,7 @@ export class StudentsService {
         levelId: dto.levelId ?? null,
         birthDate: dto.birthDate ? this.parseDate(dto.birthDate) : null,
         timezone: dto.timezone ?? null,
+        lessonDuration: dto.lessonDuration ?? null,
         status: dto.status,
         note: dto.note ?? null,
       },
@@ -361,6 +367,11 @@ export class StudentsService {
       await this.assertStudyLevel(organizationId, dto.levelId);
     }
 
+    // Прежнюю длительность школа могла отключить — она остаётся у ученика
+    if (dto.lessonDuration && dto.lessonDuration !== student.lessonDuration) {
+      await this.assertLessonDuration(organizationId, dto.lessonDuration);
+    }
+
     const data: Prisma.StudentUncheckedUpdateInput = {
       firstName: dto.firstName,
       lastName: dto.lastName,
@@ -385,6 +396,7 @@ export class StudentsService {
           ? undefined
           : dto.birthDate && this.parseDate(dto.birthDate),
       timezone: dto.timezone,
+      lessonDuration: dto.lessonDuration,
       status: dto.status,
       note: dto.note,
     };
@@ -613,6 +625,19 @@ export class StudentsService {
     }
   }
 
+  private async assertLessonDuration(
+    organizationId: string,
+    durationMin: number,
+  ): Promise<void> {
+    const { lessonDurations } =
+      await this.prisma.organization.findUniqueOrThrow({
+        where: { id: organizationId },
+        select: { lessonDurations: true },
+      });
+
+    assertLessonDurationAllowed(durationMin, lessonDurations);
+  }
+
   // Отрицательный остаток — занятия, проведённые в долг
   private getLessonsLeft(studentIds: string[]): Promise<Map<string, number>> {
     return getStudentBalances(this.prisma, studentIds);
@@ -653,6 +678,7 @@ export class StudentsService {
       level: student.level,
       birthDate: student.birthDate ? this.formatDate(student.birthDate) : null,
       timezone: student.timezone,
+      lessonDuration: student.lessonDuration,
       status: student.status,
       note: student.note,
       lessonsLeft,

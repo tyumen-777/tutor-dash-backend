@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 
 /**
@@ -25,3 +26,27 @@ export const lessonDurationMinSchema = z.coerce
     description: `Lesson duration in minutes: one of ${SUPPORTED_LESSON_DURATIONS.join(', ')} enabled in the school settings.`,
     example: 60,
   });
+
+/** Длительность занятий ученика: из карточки, а без неё — по умолчанию школы. */
+export function resolveStudentLessonDuration(
+  student: { lessonDuration: number | null },
+  organization: { defaultLessonDuration: number },
+): number {
+  return student.lessonDuration ?? organization.defaultLessonDuration;
+}
+
+/**
+ * Длительность должна быть включена в школе. Исключение — длительность из
+ * карточки ученика: школа могла отключить её позже, но для него она действует.
+ */
+export function assertLessonDurationAllowed(
+  durationMin: number,
+  enabled: readonly number[],
+  studentDuration: number | null = null,
+): void {
+  if (durationMin !== studentDuration && !enabled.includes(durationMin)) {
+    throw new BadRequestException(
+      `Lesson duration ${durationMin} min is not enabled in the school settings`,
+    );
+  }
+}

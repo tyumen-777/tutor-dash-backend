@@ -26,14 +26,17 @@ function createPrisma() {
       }),
     },
     organization: {
-      findUniqueOrThrow: vi
-        .fn()
-        .mockResolvedValue({ timezone: 'UTC', lessonDurations: [45, 60] }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        timezone: 'UTC',
+        lessonDurations: [45, 60],
+        defaultLessonDuration: 60,
+      }),
     },
     student: {
       findFirst: vi.fn().mockResolvedValue({
         id: STUDENT,
         status: 'ACTIVE',
+        lessonDuration: null,
         // Связи отфильтрованы по преподавателю из scope: чужой ученик — пусто
         teachers: [],
       }),
@@ -126,6 +129,7 @@ describe('LessonsService for a teacher', () => {
       prisma.student.findFirst.mockResolvedValue({
         id: STUDENT,
         status: 'ACTIVE',
+        lessonDuration: null,
         // Общий ученик: связь с текущим преподавателем есть
         teachers: [{ teacherId: OWN_TEACHER }],
       });
@@ -146,17 +150,33 @@ describe('LessonsService for a teacher', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it('rejects a duration the school has not enabled', async () => {
-      await expect(
-        service.createLesson(session, {
+    it.each([
+      ['the school default', null, 45],
+      ['the student duration', 45, 60],
+    ] as const)(
+      'forbids changing %s',
+      async (_, lessonDuration, durationMin) => {
+        prisma.student.findFirst.mockResolvedValue({
+          id: STUDENT,
+          status: 'ACTIVE',
+          lessonDuration,
+          teachers: [{ teacherId: OWN_TEACHER }],
+        });
+
+        const result = service.createLesson(session, {
           studentId: STUDENT,
           teacherId: OWN_TEACHER,
           startsAt: daysAgo(1),
-          durationMin: 30,
-        }),
-      ).rejects.toThrow('Lesson duration 30 min is not enabled');
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
+          durationMin,
+        });
+
+        await expect(result).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(result).rejects.toThrow(
+          'Teachers cannot change the lesson duration',
+        );
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
 
     it('accepts a lesson within seven days', async () => {
       prisma.$transaction.mockResolvedValue({ created: true });

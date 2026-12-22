@@ -46,7 +46,12 @@ export const createLessonSchema = z
     }),
     teacherId: lessonTeacherIdSchema,
     startsAt: lessonStartsAtSchema,
-    durationMin: lessonDurationSchema,
+    // Без значения — длительность из карточки ученика
+    durationMin: lessonDurationSchema.optional().meta({
+      description:
+        'Lesson duration in minutes. Defaults to the duration of the student (or the school default). Teachers cannot register a different one.',
+      example: 60,
+    }),
     topic: optionalText(lessonTopicSchema),
     homework: optionalText(lessonHomeworkSchema),
     // Без отметки занятие считается проведённым

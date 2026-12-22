@@ -297,6 +297,9 @@ model Student {
   birthDate      DateTime?     @db.Date
   // IANA timezone ученика (онлайн-занятия, уведомления); null = timezone школы
   timezone       String?
+  // Длительность занятий в минутах; null = длительность школы по умолчанию.
+  // Действует для новых занятий: проведённые и запланированные не меняются
+  lessonDuration Int?
   status         StudentStatus @default(ACTIVE)
   note           String?
   createdAt      DateTime      @default(now()) @db.Timestamptz

@@ -32,6 +32,15 @@ describe('createStudentSchema', () => {
     });
   });
 
+  it('accepts a lesson duration; an empty one means the school default', () => {
+    const parse = (lessonDuration: unknown) =>
+      createStudentSchema.parse({ firstName: 'Анна', lessonDuration })
+        .lessonDuration;
+
+    expect(parse(45)).toBe(45);
+    expect(parse('')).toBeUndefined();
+  });
+
   it('accepts only first name', () => {
     expect(createStudentSchema.parse({ firstName: 'Анна' })).toEqual({
       firstName: 'Анна',
@@ -114,6 +123,7 @@ describe('createStudentSchema', () => {
       },
     ],
     ['invalid level id', { levelId: 'B1' }],
+    ['unsupported lesson duration', { lessonDuration: 50 }],
     ['unknown timezone', { timezone: 'Mars/Olympus' }],
     ['archived status', { status: 'ARCHIVED' }],
     ['unknown field', { userId: 'abc' }],

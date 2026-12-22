@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { lessonDurationMinSchema } from '../../shared/lesson-duration.js';
 import { isTimezone } from '../../shared/timezone.js';
 
 const isBlank = (value: unknown): boolean =>
@@ -101,6 +102,12 @@ export const studentTimezoneSchema = z
     example: 'Asia/Yekaterinburg',
   });
 
+export const studentLessonDurationSchema = lessonDurationMinSchema.meta({
+  description:
+    'Lesson duration of the student in minutes, one of those enabled in the school settings. Applies to new lessons only. Defaults to the school default duration.',
+  example: 45,
+});
+
 // Новый ученик — лид или активный
 export const studentEditableStatusSchema = z.enum(['LEAD', 'ACTIVE']);
 
@@ -127,6 +134,7 @@ export const createStudentSchema = z
     levelId: optionalText(studentLevelIdSchema),
     birthDate: optionalText(studentBirthDateSchema),
     timezone: optionalText(studentTimezoneSchema),
+    lessonDuration: optionalText(studentLessonDurationSchema),
     status: studentEditableStatusSchema.default('ACTIVE').meta({
       description: 'Initial status: LEAD (trial / prospect) or ACTIVE.',
       example: 'ACTIVE',

@@ -15,6 +15,10 @@ import {
   SubscriptionUsageType,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import {
+  assertLessonDurationAllowed,
+  resolveStudentLessonDuration,
+} from '../shared/lesson-duration.js';
 import { lockStudent, settleLessonDebts } from '../shared/lesson-debt.js';
 import { schoolToday } from '../dashboard/school-date.js';
 import { assertPeriodsOpen } from '../shared/period-lock.js';
@@ -217,6 +221,7 @@ export class LessonsService {
         select: {
           id: true,
           status: true,
+          lessonDuration: true,
           // Достаточно знать, закреплён ли ученик за преподавателем из scope
           teachers: scope
             ? {
@@ -258,13 +263,28 @@ export class LessonsService {
       select: {
         timezone: true,
         lessonDurations: true,
+        defaultLessonDuration: true,
         missedLessonPayNumerator: true,
         missedLessonPayDenominator: true,
       },
     });
     const { timezone } = organization;
 
-    this.assertDurationEnabled(dto.durationMin, organization.lessonDurations);
+    const studentDuration = resolveStudentLessonDuration(student, organization);
+    const durationMin = dto.durationMin ?? studentDuration;
+
+    // От длительности зависит оплата, поэтому её задаёт школа в карточке ученика
+    if (scope && durationMin !== studentDuration) {
+      throw new ForbiddenException(
+        'Teachers cannot change the lesson duration',
+      );
+    }
+
+    assertLessonDurationAllowed(
+      durationMin,
+      organization.lessonDurations,
+      student.lessonDuration,
+    );
 
     const missed = dto.attendance === AttendanceStatus.MISSED;
     // Доля фиксируется в занятии: смена настройки школы не трогает прошлое
@@ -300,14 +320,14 @@ export class LessonsService {
             organizationId,
             teacherId: teacher.id,
             startsAt,
-            endsAt: new Date(startsAt.getTime() + dto.durationMin * MINUTE_MS),
+            endsAt: new Date(startsAt.getTime() + durationMin * MINUTE_MS),
             status: LessonStatus.COMPLETED,
             topic: dto.topic ?? null,
             homework: dto.homework ?? null,
             teacherRate,
             teacherPay: calculateTeacherPay(
               teacherRate,
-              dto.durationMin,
+              durationMin,
               missedPayShare,
             ),
             missedPayNumerator: missedPayShare?.numerator ?? null,
@@ -419,7 +439,7 @@ export class LessonsService {
 
     const student = await this.prisma.student.findFirst({
       where: { id: dto.studentId, organizationId },
-      select: { status: true },
+      select: { status: true, lessonDuration: true },
     });
 
     if (!student) {
@@ -431,7 +451,11 @@ export class LessonsService {
     }
 
     await this.assertActiveTeacher(organizationId, dto.teacherId);
-    await this.assertSchoolDuration(organizationId, dto.durationMin);
+    await this.assertSchoolDuration(
+      organizationId,
+      dto.durationMin,
+      student.lessonDuration,
+    );
 
     const lesson = await this.withOverlapError(() =>
       this.prisma.lesson.create({
@@ -695,7 +719,7 @@ export class LessonsService {
           select: { lessonDurations: true },
         });
 
-      this.assertDurationEnabled(durationMin, lessonDurations);
+      assertLessonDurationAllowed(durationMin, lessonDurations);
     }
 
     const teacherChanged =
@@ -1042,6 +1066,7 @@ export class LessonsService {
   private async assertSchoolDuration(
     organizationId: string,
     durationMin: number,
+    studentDuration: number | null = null,
   ): Promise<void> {
     const { lessonDurations } =
       await this.prisma.organization.findUniqueOrThrow({
@@ -1049,7 +1074,7 @@ export class LessonsService {
         select: { lessonDurations: true },
       });
 
-    this.assertDurationEnabled(durationMin, lessonDurations);
+    assertLessonDurationAllowed(durationMin, lessonDurations, studentDuration);
   }
 
   private async withOverlapError<T>(run: () => Promise<T>): Promise<T> {
@@ -1068,17 +1093,6 @@ export class LessonsService {
 
   private notPlannedException(): ConflictException {
     return new ConflictException('Lesson is no longer planned');
-  }
-
-  private assertDurationEnabled(
-    durationMin: number,
-    lessonDurations: number[],
-  ): void {
-    if (!lessonDurations.includes(durationMin)) {
-      throw new BadRequestException(
-        `Lesson duration ${durationMin} min is not enabled in the school settings`,
-      );
-    }
   }
 
   /**
