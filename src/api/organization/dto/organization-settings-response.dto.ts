@@ -36,6 +36,11 @@ export const organizationSettingsResponseSchema = z
         'Send the student a Telegram message after each held lesson with the lessons left.',
       examples: [true],
     }),
+    lessonReminderMinutes: z.array(z.number().int()).meta({
+      description:
+        'Minutes before a planned lesson to remind students about it, earliest first; empty = off.',
+      examples: [[1440, 120]],
+    }),
     lessonDurations: z.array(z.number().int()).meta({
       description:
         'Lesson durations (minutes) enabled in the school, ascending.',
@@ -66,6 +71,10 @@ export const organizationSettingsResponseSchema = z
     supportedLessonDurations: z.array(z.number().int()).meta({
       description: 'All durations a school can enable.',
       examples: [[30, 45, 60, 90]],
+    }),
+    supportedLessonReminders: z.array(z.number().int()).meta({
+      description: 'All reminder times (minutes before) a school can choose.',
+      examples: [[30, 60, 120, 180, 360, 720, 1440, 2880]],
     }),
   })
   .meta({

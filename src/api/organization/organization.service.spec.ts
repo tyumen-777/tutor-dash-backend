@@ -14,6 +14,7 @@ const settings = {
   currency: 'RUB',
   lowBalanceNotifyAt: 1,
   notifyLessonCompleted: true,
+  lessonReminderMinutes: [],
   lessonDurations: [45, 60],
   defaultLessonDuration: 60,
   missedLessonPayNumerator: 2,

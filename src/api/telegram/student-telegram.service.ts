@@ -13,8 +13,11 @@ import {
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import type {
+  CreateStudentTelegramInviteDto,
   StudentTelegramInviteResponseDto,
+  StudentTelegramLinkDto,
   StudentTelegramResponseDto,
+  UpdateStudentTelegramLinkDto,
 } from './dto/student-telegram.dto.js';
 import { TelegramApi } from './telegram-api.js';
 
@@ -25,6 +28,23 @@ type OrganizationSession = {
 
 // Ссылку отправляют ученику в мессенджере, он может открыть её не сразу
 const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const linkSelect = {
+  id: true,
+  username: true,
+  displayName: true,
+  notifyAttendance: true,
+  notifyReminders: true,
+  createdAt: true,
+} satisfies Prisma.TelegramLinkSelect;
+
+function toLinkResponse(
+  link: Prisma.TelegramLinkGetPayload<{ select: typeof linkSelect }>,
+): StudentTelegramLinkDto {
+  const { createdAt, ...rest } = link;
+
+  return { ...rest, connectedAt: createdAt.toISOString() };
+}
 
 export function buildChatUnlinkedText(
   firstName: string,
@@ -51,23 +71,19 @@ export class StudentTelegramService {
     const links = await this.prisma.telegramLink.findMany({
       where: { organizationId, studentId },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, username: true, displayName: true, createdAt: true },
+      select: linkSelect,
     });
 
     return {
       botEnabled: this.telegram.isEnabled,
-      links: links.map((link) => ({
-        id: link.id,
-        username: link.username,
-        displayName: link.displayName,
-        connectedAt: link.createdAt.toISOString(),
-      })),
+      links: links.map(toLinkResponse),
     };
   }
 
   async createInvite(
     session: OrganizationSession,
     studentId: string,
+    dto: CreateStudentTelegramInviteDto,
   ): Promise<StudentTelegramInviteResponseDto> {
     const organizationId = this.getOrganizationId(session);
     const student = await this.findStudent(organizationId, studentId);
@@ -84,12 +100,17 @@ export class StudentTelegramService {
     // 18 байт → 24 символа base64url: допустимый payload для /start (до 64)
     const token = randomBytes(18).toString('base64url');
     const expiresAt = new Date(Date.now() + LINK_TTL_MS);
+    const audience = {
+      notifyAttendance: dto.notifyAttendance,
+      notifyReminders: dto.notifyReminders,
+    };
 
     await this.prisma.$transaction([
-      // Действует только последняя ссылка; заодно чистим просроченные
+      // Из ссылок одного вида действует последняя: ссылка для ученика не
+      // отменяет ещё не открытую ссылку родителя. Заодно чистим просроченные
       this.prisma.telegramLinkToken.deleteMany({
         where: {
-          OR: [{ studentId }, { expiresAt: { lt: new Date() } }],
+          OR: [{ studentId, ...audience }, { expiresAt: { lt: new Date() } }],
         },
       }),
       this.prisma.telegramLinkToken.create({
@@ -98,6 +119,7 @@ export class StudentTelegramService {
           organizationId,
           studentId,
           createdByUserId: session.user.id,
+          ...audience,
           expiresAt,
         },
       }),
@@ -107,6 +129,29 @@ export class StudentTelegramService {
       url: `https://t.me/${username}?start=${token}`,
       expiresAt: expiresAt.toISOString(),
     };
+  }
+
+  async updateLink(
+    session: OrganizationSession,
+    studentId: string,
+    linkId: string,
+    dto: UpdateStudentTelegramLinkDto,
+  ): Promise<StudentTelegramLinkDto> {
+    const organizationId = this.getOrganizationId(session);
+    const [link] = await this.prisma.telegramLink.updateManyAndReturn({
+      where: { id: linkId, organizationId, studentId },
+      data: {
+        notifyAttendance: dto.notifyAttendance,
+        notifyReminders: dto.notifyReminders,
+      },
+      select: linkSelect,
+    });
+
+    if (!link) {
+      throw new NotFoundException('Telegram link not found');
+    }
+
+    return toLinkResponse(link);
   }
 
   async deleteLink(

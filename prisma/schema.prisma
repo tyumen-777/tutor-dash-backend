@@ -106,6 +106,9 @@ model organization {
   lowBalanceNotifyAt         Int?     @default(1)
   // Сообщать ученику в Telegram о каждом проведённом занятии с остатком
   notifyLessonCompleted      Boolean  @default(true)
+  // За сколько минут напоминать ученику в Telegram о запланированном занятии;
+  // подмножество SUPPORTED_LESSON_REMINDERS, пусто — не напоминать
+  lessonReminderMinutes      Int[]    @default([])
   // Длительности занятий (минуты), из которых выбирают при внесении урока;
   // подмножество SUPPORTED_LESSON_DURATIONS
   lessonDurations            Int[]    @default([45, 60])
@@ -812,12 +815,15 @@ model LessonParticipant {
 
 // Одноразовый токен для ссылки подключения: удаляется при использовании
 model TelegramLinkToken {
-  token           String   @id
-  organizationId  String
-  studentId       String   @db.Uuid
-  createdByUserId String
-  expiresAt       DateTime @db.Timestamptz
-  createdAt       DateTime @default(now()) @db.Timestamptz
+  token            String   @id
+  organizationId   String
+  studentId        String   @db.Uuid
+  createdByUserId  String
+  // Что будет получать чат, который подключится по этой ссылке
+  notifyAttendance Boolean  @default(true)
+  notifyReminders  Boolean  @default(false)
+  expiresAt        DateTime @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
 
   organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -830,14 +836,18 @@ model TelegramLinkToken {
 // Подключённый чат. У ученика может быть несколько чатов (сам и родитель),
 // один чат — у нескольких учеников (родитель двоих детей, разные школы)
 model TelegramLink {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String
-  studentId      String   @db.Uuid
-  chatId         BigInt
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String
+  studentId        String   @db.Uuid
+  chatId           BigInt
   // Для отображения в карточке ученика: кто подключился
-  username       String?
-  displayName    String?
-  createdAt      DateTime @default(now()) @db.Timestamptz
+  username         String?
+  displayName      String?
+  // Посещение и остаток в абонементе (обычно родителю)
+  notifyAttendance Boolean  @default(true)
+  // Напоминания о предстоящих занятиях (обычно самому ученику)
+  notifyReminders  Boolean  @default(false)
+  createdAt        DateTime @default(now()) @db.Timestamptz
 
   organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -853,6 +863,10 @@ enum NotificationType {
   LESSON_COMPLETED
   // Школа отключила чат от уведомлений ученика
   CHAT_UNLINKED
+  // Напоминание о предстоящем занятии
+  LESSON_REMINDER
+  // Занятие, о котором напомнили, отменено или перенесено
+  LESSON_CHANGED
 }
 
 enum NotificationStatus {
@@ -865,25 +879,37 @@ enum NotificationStatus {
 // Очередь исходящих сообщений (outbox). Строка создаётся в той же транзакции,
 // что и событие, и отправляется фоновым воркером
 model Notification {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String
-  studentId      String?            @db.Uuid
-  chatId         BigInt
-  type           NotificationType
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String
+  studentId       String?            @db.Uuid
+  chatId          BigInt
+  type            NotificationType
   // Готовый текст на момент события
-  text           String
-  status         NotificationStatus @default(PENDING)
-  attempts       Int                @default(0)
-  sendAt         DateTime           @default(now()) @db.Timestamptz
-  sentAt         DateTime?          @db.Timestamptz
-  lastError      String?
-  createdAt      DateTime           @default(now()) @db.Timestamptz
+  text            String
+  status          NotificationStatus @default(PENDING)
+  attempts        Int                @default(0)
+  sendAt          DateTime           @default(now()) @db.Timestamptz
+  sentAt          DateTime?          @db.Timestamptz
+  lastError       String?
+  // Занятие, о котором сообщили. Без внешнего ключа: занятия расписания
+  // удаляются и создаются заново, поэтому сверяемся по времени начала
+  lessonId        String?            @db.Uuid
+  // Когда, по нашему сообщению, состоится занятие
+  lessonStartsAt  DateTime?          @db.Timestamptz
+  // За сколько минут напомнили (срок из настроек школы); для сообщения о
+  // переносе — сколько оставалось до нового времени
+  reminderMinutes Int?
+  // Сообщение больше не актуально: занятие отменили или перенесли
+  revokedAt       DateTime?          @db.Timestamptz
+  createdAt       DateTime           @default(now()) @db.Timestamptz
 
   organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   student      Student?     @relation(fields: [studentId], references: [id], onDelete: SetNull)
 
   @@index([status, sendAt])
   @@index([studentId, type, createdAt])
+  @@index([lessonStartsAt])
+  // В миграции есть ещё частичный уникальный индекс notifications_lesson_reminder_key
   @@map("notifications")
 }
 

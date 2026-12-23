@@ -11,7 +11,7 @@ import {
 const GREETING = [
   'Привет! 👋 Я бот уведомлений EduDash.',
   '',
-  'Сообщаю ученикам и родителям о проведённых занятиях и предупреждаю, когда в абонементе заканчиваются оплаченные занятия.',
+  'Напоминаю о предстоящих занятиях, сообщаю о проведённых и предупреждаю, когда в абонементе заканчиваются оплаченные занятия.',
   '',
   'Чтобы подключить уведомления, откройте ссылку подключения, которую прислала ваша школа.',
 ].join('\n');
@@ -23,6 +23,21 @@ const STOPPED =
   'Уведомления отключены. Чтобы подключить их снова, попросите в школе новую ссылку.';
 
 const NOT_LINKED = 'Уведомления в этом чате не подключены.';
+
+/** Что бот будет присылать в чат: только включённое для него. */
+export function buildSubscriptionText(link: {
+  notifyAttendance: boolean;
+  notifyReminders: boolean;
+}): string {
+  const topics = [
+    ...(link.notifyReminders ? ['напоминать о предстоящих занятиях'] : []),
+    ...(link.notifyAttendance
+      ? ['сообщать о проведённых занятиях и остатке в абонементе']
+      : []),
+  ];
+
+  return `Я буду ${topics.join(', а также ')}.`;
+}
 
 /**
  * Обрабатывает входящие обновления бота: /start <token>, /stop,
@@ -115,7 +130,8 @@ export class TelegramUpdatesService {
         return LINK_INVALID;
       }
 
-      await tx.telegramLink.upsert({
+      const { notifyAttendance, notifyReminders } = linkToken;
+      const link = await tx.telegramLink.upsert({
         where: {
           studentId_chatId: { studentId: linkToken.studentId, chatId },
         },
@@ -125,14 +141,24 @@ export class TelegramUpdatesService {
           chatId,
           username: from?.username ?? null,
           displayName,
+          notifyAttendance,
+          notifyReminders,
         },
-        update: { username: from?.username ?? null, displayName },
+        // Повторное подключение только добавляет: чужая ссылка, открытая по
+        // ошибке, не должна молча отключить то, что чат уже получает
+        update: {
+          username: from?.username ?? null,
+          displayName,
+          ...(notifyAttendance ? { notifyAttendance } : {}),
+          ...(notifyReminders ? { notifyReminders } : {}),
+        },
+        select: { notifyAttendance: true, notifyReminders: true },
       });
 
       return [
         `Готово ✅ Уведомления школы «${linkToken.organization.name}» для ученика ${linkToken.student.firstName} подключены.`,
         '',
-        'Я буду сообщать о проведённых занятиях и остатке в абонементе.',
+        buildSubscriptionText(link),
         'Отключить уведомления: /stop',
       ].join('\n');
     });

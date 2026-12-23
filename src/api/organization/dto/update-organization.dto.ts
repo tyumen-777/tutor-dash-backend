@@ -5,6 +5,7 @@ import {
   lessonDurationMinSchema,
   SUPPORTED_LESSON_DURATIONS,
 } from '../../shared/lesson-duration.js';
+import { lessonReminderMinutesSchema } from '../../shared/lesson-reminder.js';
 import { isTimezone } from '../../shared/timezone.js';
 
 export const organizationNameSchema = z.string().trim().min(1).max(100).meta({
@@ -86,6 +87,7 @@ export const updateOrganizationSchema = z
       description:
         'Send the student a Telegram message after each held lesson with the lessons left.',
     }),
+    lessonReminderMinutes: lessonReminderMinutesSchema.optional(),
     lessonDurations: lessonDurationsSchema.optional(),
     defaultLessonDuration: lessonDurationMinSchema.optional().meta({
       description:

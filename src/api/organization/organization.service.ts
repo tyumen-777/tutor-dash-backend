@@ -10,6 +10,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { cancelInvitationEmails } from '../email/email-outbox.js';
 import { SUPPORTED_LESSON_DURATIONS } from '../shared/lesson-duration.js';
+import { SUPPORTED_LESSON_REMINDERS } from '../shared/lesson-reminder.js';
 import { lockOrganization } from '../shared/period-lock.js';
 import { parseMemberRoles } from '../teacher/teacher-access.js';
 import type { OrganizationSettingsResponseDto } from './dto/organization-settings-response.dto.js';
@@ -30,6 +31,7 @@ const organizationSettingsSelect = {
   currency: true,
   lowBalanceNotifyAt: true,
   notifyLessonCompleted: true,
+  lessonReminderMinutes: true,
   lessonDurations: true,
   defaultLessonDuration: true,
   missedLessonPayNumerator: true,
@@ -86,6 +88,7 @@ export class OrganizationService {
           timezone: dto.timezone,
           lowBalanceNotifyAt: dto.lowBalanceNotifyAt,
           notifyLessonCompleted: dto.notifyLessonCompleted,
+          lessonReminderMinutes: dto.lessonReminderMinutes,
           lessonDurations: dto.lessonDurations,
           defaultLessonDuration: dto.defaultLessonDuration,
           missedLessonPayNumerator: dto.missedLessonPayShare?.numerator,
@@ -217,6 +220,7 @@ export class OrganizationService {
         denominator: missedLessonPayDenominator,
       },
       supportedLessonDurations: [...SUPPORTED_LESSON_DURATIONS],
+      supportedLessonReminders: [...SUPPORTED_LESSON_REMINDERS],
     };
   }
 

@@ -1,5 +1,46 @@
 import { z } from 'zod';
 
+const notifyAttendanceSchema = z.boolean().meta({
+  description: 'Messages about held lessons and the lessons left.',
+});
+
+const notifyRemindersSchema = z.boolean().meta({
+  description:
+    'Reminders about planned lessons, when they are turned on in the school settings.',
+});
+
+const NOTHING_SELECTED = 'At least one kind of notification is required';
+
+// Тело необязательно: без него чат получает только посещение, как раньше
+export const createStudentTelegramInviteSchema = z
+  .object({
+    notifyAttendance: notifyAttendanceSchema.default(true),
+    notifyReminders: notifyRemindersSchema.default(false),
+  })
+  .strict()
+  .refine((dto) => dto.notifyAttendance || dto.notifyReminders, {
+    message: NOTHING_SELECTED,
+  })
+  .prefault({})
+  .meta({
+    id: 'CreateStudentTelegramInviteRequest',
+    description: 'What the chat connected with this link will receive.',
+  });
+
+export const updateStudentTelegramLinkSchema = z
+  .object({
+    notifyAttendance: notifyAttendanceSchema,
+    notifyReminders: notifyRemindersSchema,
+  })
+  .strict()
+  .refine((dto) => dto.notifyAttendance || dto.notifyReminders, {
+    message: NOTHING_SELECTED,
+  })
+  .meta({
+    id: 'UpdateStudentTelegramLinkRequest',
+    description: 'What the connected chat receives.',
+  });
+
 export const studentTelegramLinkSchema = z
   .object({
     id: z.uuid().meta({ description: 'Connected chat ID.' }),
@@ -17,6 +58,8 @@ export const studentTelegramLinkSchema = z
         description: 'Name from the Telegram profile.',
         examples: ['Иван Петров'],
       }),
+    notifyAttendance: notifyAttendanceSchema,
+    notifyReminders: notifyRemindersSchema,
     connectedAt: z.iso
       .datetime()
       .meta({ description: 'When the chat was connected.' }),
@@ -46,6 +89,13 @@ export const studentTelegramInviteResponseSchema = z
   })
   .meta({ id: 'StudentTelegramInviteResponse' });
 
+export type CreateStudentTelegramInviteDto = z.infer<
+  typeof createStudentTelegramInviteSchema
+>;
+export type UpdateStudentTelegramLinkDto = z.infer<
+  typeof updateStudentTelegramLinkSchema
+>;
+export type StudentTelegramLinkDto = z.infer<typeof studentTelegramLinkSchema>;
 export type StudentTelegramResponseDto = z.infer<
   typeof studentTelegramResponseSchema
 >;

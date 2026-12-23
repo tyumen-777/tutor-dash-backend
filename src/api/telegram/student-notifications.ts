@@ -43,7 +43,10 @@ export async function enqueueLessonHeldNotifications(
       firstName: true,
       status: true,
       timezone: true,
-      telegramLinks: { select: { chatId: true } },
+      telegramLinks: {
+        where: { notifyAttendance: true },
+        select: { chatId: true },
+      },
     },
   });
 

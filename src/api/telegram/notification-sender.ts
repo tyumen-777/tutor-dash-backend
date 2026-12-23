@@ -8,11 +8,12 @@ import {
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
   NotificationStatus,
-  type NotificationType,
+  NotificationType,
 } from '../../generated/prisma/enums.js';
 import { MetricsService } from '../../infra/metrics/metrics.service.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { retryDelayMs } from '../shared/retry.js';
+import { hasLessonAt } from './lesson-reminders.js';
 import { TelegramApi, TelegramApiError } from './telegram-api.js';
 
 const TICK_MS = 5_000;
@@ -28,6 +29,8 @@ type PendingNotification = {
   chatId: bigint;
   type: NotificationType;
   text: string;
+  studentId: string | null;
+  lessonStartsAt: Date | null;
   // Вместе с текущей попыткой
   attempts: number;
 };
@@ -126,7 +129,8 @@ export class NotificationSender
         LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING "id", "chatId", "type", "text", "attempts"`;
+      RETURNING "id", "chatId", "type", "text", "studentId",
+                "lessonStartsAt", "attempts"`;
 
     return notification;
   }
@@ -139,6 +143,15 @@ export class NotificationSender
         attempts: MAX_ATTEMPTS,
       });
       this.countSend(notification, 'failed');
+      return;
+    }
+
+    if (await this.isOutdated(notification)) {
+      await this.save(notification, {
+        status: NotificationStatus.CANCELED,
+        revokedAt: new Date(),
+      });
+      this.countSend(notification, 'canceled');
       return;
     }
 
@@ -156,6 +169,26 @@ export class NotificationSender
       lastError: null,
     });
     this.countSend(notification, 'sent');
+  }
+
+  /**
+   * Напоминание могло задержаться в очереди: занятие уже началось либо его
+   * отменили или перенесли.
+   */
+  private async isOutdated(
+    notification: PendingNotification,
+  ): Promise<boolean> {
+    const { type, studentId, lessonStartsAt } = notification;
+
+    if (type !== NotificationType.LESSON_REMINDER || !lessonStartsAt) {
+      return false;
+    }
+
+    return (
+      !studentId ||
+      lessonStartsAt.getTime() <= Date.now() ||
+      !(await hasLessonAt(this.prisma, studentId, lessonStartsAt))
+    );
   }
 
   private async handleSendError(

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { InfraModule } from '../../infra/infra.module.js';
+import { LessonReminders } from './lesson-reminders.js';
 import { NotificationSender } from './notification-sender.js';
 import { StudentTelegramController } from './student-telegram.controller.js';
 import { StudentTelegramService } from './student-telegram.service.js';
@@ -17,6 +18,7 @@ import { TelegramWebhookController } from './telegram-webhook.controller.js';
     TelegramUpdatesService,
     TelegramBotRunner,
     NotificationSender,
+    LessonReminders,
     StudentTelegramService,
   ],
 })
