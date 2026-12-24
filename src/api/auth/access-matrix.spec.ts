@@ -25,6 +25,7 @@ import { TeacherRatesController } from '../teacher/teacher-rates.controller.js';
 import { TeachersController } from '../teacher/teachers.controller.js';
 import { StudentTelegramController } from '../telegram/student-telegram.controller.js';
 import { TelegramWebhookController } from '../telegram/telegram-webhook.controller.js';
+import { VacationsController } from '../vacation/vacations.controller.js';
 import { ORG_ACCESS_ROLES } from './org-access.guard.js';
 
 /**
@@ -59,6 +60,7 @@ const CONTROLLERS: Controller[] = [
   TeachersController,
   StudentTelegramController,
   TelegramWebhookController,
+  VacationsController,
 ];
 
 type Endpoint = {
@@ -207,6 +209,7 @@ describe('Матрица доступа по ролям', () => {
           'ScheduleRulesController',
           'StudentsController',
           'StudentTelegramController',
+          'VacationsController',
         ].includes(controller),
       )
       .filter(({ method }) => method !== 'GET')
@@ -218,7 +221,11 @@ describe('Матрица доступа по ролям', () => {
 
   it('удаление данных — только у владельца и админа', () => {
     // Отвязка Telegram-чата не удаляет данные ученика: её делает и менеджер
-    const managerDeletes = ['StudentTelegramController.deleteLink'];
+    // Каникулы ученика менеджер тоже убирает: занятия вернёт расписание
+    const managerDeletes = [
+      'StudentTelegramController.deleteLink',
+      'VacationsController.deleteVacation',
+    ];
     const destructive = all
       .filter(({ method }) => method === 'DELETE')
       .filter(({ name }) => !managerDeletes.includes(name))

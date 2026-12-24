@@ -1,6 +1,7 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { LessonStatus, StudentStatus } from '../../generated/prisma/enums.js';
 import { schoolToday } from '../dashboard/school-date.js';
+import { isOnVacation, loadVacationPeriods } from '../shared/vacation.js';
 import { scheduleSlots, type SlotRule } from './schedule-slots.js';
 
 type Db = Prisma.TransactionClient;
@@ -40,12 +41,26 @@ export function toSlotRule(rule: {
  * Очередь изменений расписания одного ученика: правки правил, пауза, архив
  * и ночное пополнение идут по одному. NO KEY UPDATE, а не FOR UPDATE:
  * обычной записи занятий этого ученика блокировка не мешает.
+ *
+ * Школа блокируется первой: каникулы, которые меняют в это же время, либо
+ * уже видны, либо дождутся конца транзакции и уберут созданные занятия.
  */
 export async function lockStudentSchedule(
   tx: Db,
   studentId: string,
 ): Promise<void> {
+  await lockSchoolVacations(tx, studentId);
   await tx.$queryRaw`SELECT 1 FROM "students" WHERE "id" = ${studentId}::uuid FOR NO KEY UPDATE`;
+}
+
+/** Не даёт изменить каникулы школы и её учеников до конца транзакции. */
+async function lockSchoolVacations(tx: Db, studentId: string): Promise<void> {
+  await tx.$queryRaw`
+    SELECT 1 FROM "organization"
+    WHERE "id" = (
+      SELECT "organizationId" FROM "students" WHERE "id" = ${studentId}::uuid
+    )
+    FOR SHARE`;
 }
 
 /** Не даёт отправить преподавателей в архив до конца транзакции. */
@@ -67,6 +82,7 @@ export async function lockTeachers(
  * ничего не меняет: на каждую дату у правила не больше одного занятия,
  * и отменённое или перенесённое вручную заново не появляется. Время, когда
  * преподаватель занят, пропускается — следующий запуск попробует снова.
+ * В каникулы школы и ученика занятия не ставятся.
  *
  * Вызывается в транзакции после lockStudentSchedule.
  */
@@ -77,7 +93,11 @@ export async function fillStudentSchedule(
 ): Promise<number> {
   const student = await tx.student.findUnique({
     where: { id: studentId },
-    select: { status: true },
+    select: {
+      status: true,
+      organizationId: true,
+      organization: { select: { timezone: true } },
+    },
   });
 
   if (
@@ -87,6 +107,15 @@ export async function fillStudentSchedule(
   ) {
     return 0;
   }
+
+  // Возвращение с паузы вызывает нас без lockStudentSchedule
+  await lockSchoolVacations(tx, studentId);
+  const vacations = await loadVacationPeriods(tx, {
+    organizationId: student.organizationId,
+    studentId,
+    timezone: student.organization.timezone,
+    now,
+  });
 
   const candidates = await tx.scheduleRule.findMany({
     where: { studentId },
@@ -105,7 +134,9 @@ export async function fillStudentSchedule(
   let createdCount = 0;
 
   for (const rule of rules) {
-    const slots = scheduleSlots(toSlotRule(rule), now);
+    const slots = scheduleSlots(toSlotRule(rule), now).filter(
+      ({ startsAt }) => !isOnVacation(vacations, startsAt),
+    );
 
     if (slots.length === 0) {
       continue;

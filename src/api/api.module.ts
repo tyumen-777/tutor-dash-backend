@@ -19,6 +19,7 @@ import { StudentModule } from './student/student.module.js';
 import { StudyLevelModule } from './study-level/study-level.module.js';
 import { TeacherModule } from './teacher/teacher.module.js';
 import { TelegramModule } from './telegram/telegram.module.js';
+import { VacationModule } from './vacation/vacation.module.js';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { TelegramModule } from './telegram/telegram.module.js';
     FinanceLogModule,
     LessonModule,
     ScheduleModule,
+    VacationModule,
     DashboardModule,
     MeModule,
     ProfileModule,

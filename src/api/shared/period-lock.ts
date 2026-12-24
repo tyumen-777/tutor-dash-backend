@@ -33,18 +33,26 @@ export function closedPeriodException(month: string): ConflictException {
  * месяца — FOR UPDATE. Поэтому месяц не закроется посреди транзакции,
  * которая уже проверила, что он открыт, и наоборот: операция, начатая
  * после закрытия, увидит закрытый месяц.
+ *
+ * Так же каникулы (schedule) не пересекаются с созданием занятий по
+ * расписанию. NO KEY UPDATE, а не UPDATE: вставка любых записей школы
+ * проверяет внешний ключ и ждать каникулы не должна.
  */
 export async function lockOrganization(
   tx: Prisma.TransactionClient,
   organizationId: string,
-  mode: 'share' | 'update',
+  mode: 'share' | 'update' | 'schedule',
 ): Promise<string> {
   const rows =
     mode === 'update'
       ? await tx.$queryRaw<{ timezone: string }[]>`
           SELECT "timezone" FROM "organization"
           WHERE "id" = ${organizationId} FOR UPDATE`
-      : await tx.$queryRaw<{ timezone: string }[]>`
+      : mode === 'schedule'
+        ? await tx.$queryRaw<{ timezone: string }[]>`
+          SELECT "timezone" FROM "organization"
+          WHERE "id" = ${organizationId} FOR NO KEY UPDATE`
+        : await tx.$queryRaw<{ timezone: string }[]>`
           SELECT "timezone" FROM "organization"
           WHERE "id" = ${organizationId} FOR SHARE`;
 

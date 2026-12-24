@@ -12,6 +12,11 @@ import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { addDays, schoolToday } from '../dashboard/school-date.js';
 import { assertLessonDurationAllowed } from '../shared/lesson-duration.js';
 import { resolveTeacherScope } from '../shared/teacher-scope.js';
+import {
+  isOnVacation,
+  loadVacationPeriods,
+  type VacationPeriod,
+} from '../shared/vacation.js';
 import type {
   CreateScheduleRulesDto,
   EndScheduleRuleDto,
@@ -317,12 +322,24 @@ export class ScheduleRulesService {
   ): Promise<void> {
     const student = await tx.student.findUniqueOrThrow({
       where: { id: studentId },
-      select: { status: true },
+      select: {
+        status: true,
+        organizationId: true,
+        organization: { select: { timezone: true } },
+      },
     });
 
     if (student.status === StudentStatus.PAUSED) {
       return;
     }
+
+    // В каникулы занятий нет не потому, что преподаватель занят
+    const vacations = await loadVacationPeriods(tx, {
+      organizationId: student.organizationId,
+      studentId,
+      timezone: student.organization.timezone,
+      now: new Date(),
+    });
 
     const rules = await tx.scheduleRule.findMany({
       where: { id: { in: ruleIds } },
@@ -336,7 +353,9 @@ export class ScheduleRulesService {
       rules.some(
         (rule) =>
           rule._count.lessons === 0 &&
-          scheduleSlots(toSlotRule(rule)).length > 1,
+          scheduleSlots(toSlotRule(rule)).filter(
+            ({ startsAt }) => !isOnVacation(vacations, startsAt),
+          ).length > 1,
       )
     ) {
       throw new ConflictException(
@@ -381,7 +400,16 @@ export class ScheduleRulesService {
       student.status === StudentStatus.ACTIVE ||
       student.status === StudentStatus.LEAD;
     const conflicts = plansLessons
-      ? await this.findConflicts(rules, now)
+      ? await this.findConflicts(
+          rules,
+          await loadVacationPeriods(this.prisma, {
+            organizationId,
+            studentId,
+            timezone: student.organization.timezone,
+            now,
+          }),
+          now,
+        )
       : new Map<string, string[]>();
 
     return {
@@ -407,6 +435,7 @@ export class ScheduleRulesService {
   /** Даты, на которые занятие не встало: преподаватель в это время занят. */
   private async findConflicts(
     rules: RuleWithTeacher[],
+    vacations: VacationPeriod[],
     now: Date,
   ): Promise<Map<string, string[]>> {
     const conflicts = new Map<string, string[]>();
@@ -447,6 +476,7 @@ export class ScheduleRulesService {
 
           return (
             !planned.has(date) &&
+            !isOnVacation(vacations, startsAt) &&
             busyLessons.some(
               (lesson) =>
                 lesson.teacherId === rule.teacherId &&

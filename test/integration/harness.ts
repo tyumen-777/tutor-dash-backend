@@ -15,6 +15,7 @@ import { ScheduleTopUp } from '../../src/api/schedule/schedule-top-up.js';
 import { StudentsService } from '../../src/api/student/students.service.js';
 import { TeacherRatesService } from '../../src/api/teacher/teacher-rates.service.js';
 import { TeachersService } from '../../src/api/teacher/teachers.service.js';
+import { VacationsService } from '../../src/api/vacation/vacations.service.js';
 import { PrismaService } from '../../src/infra/prisma/prisma.service.js';
 
 /**
@@ -35,6 +36,7 @@ export type Session = {
 export function createHarness() {
   const prisma = new PrismaService();
   const expenses = new ExpensesService(prisma);
+  const scheduleTopUp = new ScheduleTopUp(prisma);
 
   return {
     prisma,
@@ -43,7 +45,8 @@ export function createHarness() {
     lessons: new LessonsService(prisma),
     students: new StudentsService(prisma),
     scheduleRules: new ScheduleRulesService(prisma),
-    scheduleTopUp: new ScheduleTopUp(prisma),
+    scheduleTopUp,
+    vacations: new VacationsService(prisma, scheduleTopUp),
     teachers: new TeachersService(prisma),
     teacherRates: new TeacherRatesService(prisma),
     expenses,

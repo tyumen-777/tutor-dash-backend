@@ -41,6 +41,7 @@ model user {
   passwordResets  PasswordResetToken[]
   emailMessages   EmailMessage[]
   teacherRates    TeacherRate[]
+  vacations       Vacation[]
 }
 
 model session {
@@ -137,6 +138,7 @@ model organization {
   payments           Payment[]
   refunds            PaymentRefund[]
   scheduleRules      ScheduleRule[]
+  vacations          Vacation[]
   lessons            Lesson[]
   lessonParticipants LessonParticipant[]
   expenses           Expense[]
@@ -320,6 +322,7 @@ model Student {
   payments           Payment[]
   refunds            PaymentRefund[]
   scheduleRules      ScheduleRule[]
+  vacations          Vacation[]
   lessons            LessonParticipant[]
   financeLogs        FinanceLog[]
   telegramLinkTokens TelegramLinkToken[]
@@ -735,6 +738,29 @@ model ScheduleRule {
   @@index([teacherId])
   @@index([studentId])
   @@map("schedule_rules")
+}
+
+// Каникулы: в эти дни расписание не создаёт занятий, а уже созданные убраны.
+// Занятия, поставленные вручную, не запрещены
+model Vacation {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String
+  // null = каникулы всей школы
+  studentId       String?  @db.Uuid
+  name            String?
+  dateFrom        DateTime @db.Date
+  dateTo          DateTime @db.Date // последний день, включительно
+  createdByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  organization organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student?     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdBy    user?        @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, dateTo])
+  @@index([studentId])
+  @@map("vacations")
 }
 
 model Lesson {

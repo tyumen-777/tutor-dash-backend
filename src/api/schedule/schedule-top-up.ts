@@ -5,6 +5,7 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 
+import type { Prisma } from '../../generated/prisma/client.js';
 import { StudentStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import {
@@ -59,12 +60,16 @@ export class ScheduleTopUp
     }
   }
 
-  /** Дополняет расписание всех учеников; возвращает число новых занятий. */
-  async topUp(): Promise<number> {
+  /**
+   * Дополняет расписание всех учеников или только подходящих под условие;
+   * возвращает число новых занятий.
+   */
+  async topUp(where: Prisma.StudentWhereInput = {}): Promise<number> {
     // Запас в сутки: в поясе школы «сегодня» может отставать от UTC
     const yesterday = new Date(Date.now() - 24 * 60 * 60_000);
     const students = await this.prisma.student.findMany({
       where: {
+        ...where,
         status: { in: [StudentStatus.ACTIVE, StudentStatus.LEAD] },
         scheduleRules: {
           some: { OR: [{ validTo: null }, { validTo: { gte: yesterday } }] },

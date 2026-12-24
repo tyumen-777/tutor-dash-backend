@@ -9,5 +9,6 @@ import { ScheduleTopUp } from './schedule-top-up.js';
   imports: [InfraModule],
   controllers: [ScheduleRulesController],
   providers: [ScheduleRulesService, ScheduleTopUp],
+  exports: [ScheduleTopUp],
 })
 export class ScheduleModule {}
