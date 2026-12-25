@@ -217,7 +217,11 @@ export class TeachersService {
     }
 
     try {
-      await this.prisma.teacher.delete({ where: { id } });
+      await this.prisma.$transaction(async (tx) => {
+        // Иначе учётная запись останется сотрудником школы без карточки
+        await revokeTeacherAccess(tx, organizationId, teacher);
+        await tx.teacher.delete({ where: { id } });
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         // Занятие могло появиться между проверкой и удалением
