@@ -193,4 +193,51 @@ describe('Выплаты преподавателям (реальная база
       dueBefore: '0.00',
     });
   });
+
+  it('выплата по вчерашний день не захватывает сегодняшние занятия', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const ids = { studentId: student.id, teacherId: teacher.id };
+
+    await holdLessons(harness, session, ids, [
+      { time: '10:00', durationMin: 60 },
+      // Поздний вечер ещё относится к 10 декабря
+      { time: '23:00', durationMin: 45 },
+    ]);
+    // Полночь по времени школы — уже следующий день, хотя в UTC ещё 10-е
+    const today = await lessons.createLesson(session, {
+      ...ids,
+      startsAt: moscow('2026-12-11', '00:00'),
+      durationMin: 60,
+    });
+
+    const payout = await payouts.createPayout(session, {
+      teacherId: teacher.id,
+      from: '2026-12-01',
+      to: '2026-12-10',
+      paidOn: '2026-12-11',
+      method: 'TRANSFER',
+    });
+
+    expect(payout.amount).toBe('1050.00');
+
+    const unpaid = await prisma.lesson.findMany({
+      where: { payoutExpenseId: null },
+      select: { id: true },
+    });
+
+    expect(unpaid).toEqual([{ id: today.id }]);
+
+    const report = await payouts.getReport(session, {
+      from: '2026-12-01',
+      to: '2026-12-31',
+      teacherId: teacher.id,
+    });
+
+    expect(report.totals).toEqual({
+      accrued: '1650.00',
+      paid: '1050.00',
+      due: '600.00',
+      dueBefore: '0.00',
+    });
+  });
 });
