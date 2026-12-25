@@ -55,9 +55,13 @@ export function zonedTime(date: string, time: string, timezone: string): Date {
 }
 
 /** Будущие занятия по правилу в пределах горизонта, по возрастанию даты. */
-export function scheduleSlots(rule: SlotRule, now = new Date()): Slot[] {
+export function scheduleSlots(
+  rule: SlotRule,
+  now = new Date(),
+  horizonDays = SCHEDULE_HORIZON_DAYS,
+): Slot[] {
   const today = schoolToday(rule.timezone, now);
-  const horizon = addDays(today, SCHEDULE_HORIZON_DAYS);
+  const horizon = addDays(today, horizonDays);
   const last = rule.validTo && rule.validTo < horizon ? rule.validTo : horizon;
   let date = rule.validFrom > today ? rule.validFrom : today;
   date = addDays(date, (rule.weekday - isoWeekday(date) + 7) % 7);

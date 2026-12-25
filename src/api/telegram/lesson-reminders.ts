@@ -13,15 +13,18 @@ import {
   StudentStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { schoolToday } from '../dashboard/school-date.js';
 import {
   dueLessonReminder,
   SUPPORTED_LESSON_REMINDERS,
 } from '../shared/lesson-reminder.js';
+import { lockOrganization } from '../shared/period-lock.js';
 import {
   buildLessonChangedText,
   buildLessonReminderText,
 } from './lesson-reminder-text.js';
 import { TelegramApi } from './telegram-api.js';
+import { buildVacationNotices } from './vacation-notice.js';
 
 const TICK_MS = 60_000;
 const MINUTE_MS = 60_000;
@@ -311,6 +314,14 @@ export class LessonReminders
 
     const lessonIds = revoked.flatMap(({ lessonId }) => lessonId ?? []);
     const moved = await this.findMovedLesson(tx, lessonIds, now);
+
+    if (
+      !moved &&
+      (await this.reportVacation(tx, link.organizationId, message, lessonIds))
+    ) {
+      return;
+    }
+
     // Сообщение о новом времени заменяет напоминания, срок которых уже наступил
     const reminderMinutes = moved
       ? Math.ceil((moved.startsAt.getTime() - now.getTime()) / MINUTE_MS)
@@ -344,6 +355,50 @@ export class LessonReminders
     if (count === 0) {
       await tx.notification.create({ data });
     }
+  }
+
+  /**
+   * Занятие убрали каникулы: вместо «отменено» — сообщение о каникулах с
+   * датой первого занятия. Если школа уже отправила его кнопкой, второго
+   * не будет. false — день не каникулярный.
+   */
+  private async reportVacation(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    message: { studentId: string; chatId: bigint; lessonStartsAt: Date },
+    lessonIds: string[],
+  ): Promise<boolean> {
+    // Каникулы удаляют занятия расписания. Если занятие осталось в базе,
+    // его отменили отдельно, и об этом нужно сказать прямо
+    if ((await tx.lesson.count({ where: { id: { in: lessonIds } } })) > 0) {
+      return false;
+    }
+
+    // Кнопка отправки держит ту же блокировку
+    const timezone = await lockOrganization(tx, organizationId, 'share');
+    const [notice] = await buildVacationNotices(tx, {
+      organizationId,
+      studentId: message.studentId,
+      day: schoolToday(timezone, message.lessonStartsAt),
+    });
+
+    if (!notice) {
+      return false;
+    }
+
+    if (notice.newChatIds.includes(message.chatId)) {
+      await tx.notification.create({
+        data: {
+          organizationId,
+          studentId: message.studentId,
+          chatId: message.chatId,
+          type: NotificationType.VACATION,
+          text: notice.text,
+        },
+      });
+    }
+
+    return true;
   }
 
   /** Куда перенесли занятие; за это время его могли перенести и дальше. */

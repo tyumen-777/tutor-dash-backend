@@ -21,5 +21,6 @@ import { TelegramWebhookController } from './telegram-webhook.controller.js';
     LessonReminders,
     StudentTelegramService,
   ],
+  exports: [TelegramApi],
 })
 export class TelegramModule {}

@@ -9,7 +9,7 @@ import {
 import type { Prisma, Vacation } from '../../generated/prisma/client.js';
 import { LessonStatus, StudentStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { getOrgMember, type OrgMemberSession } from '../auth/org-member.js';
+import type { OrgMemberSession } from '../auth/org-member.js';
 import { addDays, schoolToday } from '../dashboard/school-date.js';
 import { ScheduleTopUp } from '../schedule/schedule-top-up.js';
 import {
@@ -28,6 +28,7 @@ import type {
   VacationPreviewResponseDto,
   VacationResponseDto,
 } from './dto/vacation.dto.js';
+import { assertCanManageVacation } from './vacation-access.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -35,9 +36,6 @@ type Days = { dateFrom: string; dateTo: string };
 
 const MAX_START_DAYS_AHEAD = 365;
 const CANCEL_REASON = 'Каникулы';
-
-// Каникулы всей школы убирают занятия у всех, поэтому менеджеру недоступны
-const SCHOOL_VACATION_ROLES = ['owner', 'admin'];
 
 const toDay = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -94,7 +92,12 @@ export class VacationsService {
     dto: PreviewVacationDto,
   ): Promise<VacationPreviewResponseDto> {
     const organizationId = this.getOrganizationId(session);
-    await this.assertCanManage(organizationId, session, dto.studentId);
+    await assertCanManageVacation(
+      this.prisma,
+      organizationId,
+      session,
+      dto.studentId,
+    );
     const { timezone } = await this.prisma.organization.findUniqueOrThrow({
       where: { id: organizationId },
       select: { timezone: true },
@@ -152,7 +155,12 @@ export class VacationsService {
     dto: CreateVacationDto,
   ): Promise<VacationResponseDto> {
     const organizationId = this.getOrganizationId(session);
-    await this.assertCanManage(organizationId, session, dto.studentId);
+    await assertCanManageVacation(
+      this.prisma,
+      organizationId,
+      session,
+      dto.studentId,
+    );
 
     const vacation = await this.prisma.$transaction(async (tx) => {
       const timezone = await lockOrganization(tx, organizationId, 'schedule');
@@ -198,7 +206,12 @@ export class VacationsService {
       organizationId,
       id,
     );
-    await this.assertCanManage(organizationId, session, studentId);
+    await assertCanManageVacation(
+      this.prisma,
+      organizationId,
+      session,
+      studentId,
+    );
 
     const vacation = await this.prisma.$transaction(async (tx) => {
       const timezone = await lockOrganization(tx, organizationId, 'schedule');
@@ -241,7 +254,12 @@ export class VacationsService {
       organizationId,
       id,
     );
-    await this.assertCanManage(organizationId, session, studentId);
+    await assertCanManageVacation(
+      this.prisma,
+      organizationId,
+      session,
+      studentId,
+    );
 
     await this.prisma.$transaction(async (tx) => {
       await lockOrganization(tx, organizationId, 'schedule');
@@ -330,22 +348,6 @@ export class VacationsService {
 
     if (overlap) {
       throw new ConflictException('Vacation overlaps another one');
-    }
-  }
-
-  private async assertCanManage(
-    organizationId: string,
-    session: OrgMemberSession,
-    studentId: string | null | undefined,
-  ): Promise<void> {
-    if (studentId) {
-      return;
-    }
-
-    const member = await getOrgMember(this.prisma, organizationId, session);
-
-    if (!member?.roles.some((role) => SCHOOL_VACATION_ROLES.includes(role))) {
-      throw new ForbiddenException('Insufficient permissions');
     }
   }
 

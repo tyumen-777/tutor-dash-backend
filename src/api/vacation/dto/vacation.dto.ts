@@ -168,3 +168,54 @@ export const vacationPreviewResponseSchema = z
 export type VacationPreviewResponseDto = z.infer<
   typeof vacationPreviewResponseSchema
 >;
+
+export const vacationNoticePreviewResponseSchema = z
+  .object({
+    botEnabled: z.boolean().meta({
+      description: 'Whether the Telegram bot is configured.',
+    }),
+    recipientsCount: z.number().int().meta({
+      description: 'Students who will get a message now.',
+    }),
+    alreadySentCount: z.number().int().meta({
+      description: 'Students who already have exactly this message.',
+    }),
+    exampleText: z.string().nullable().meta({
+      description: 'Message of the first recipient; null without recipients.',
+    }),
+    withoutTelegram: z
+      .array(
+        z.object({
+          id: z.uuid().meta({ description: 'Student ID.' }),
+          name: z.string().meta({ description: 'Full name.' }),
+        }),
+      )
+      .meta({
+        description: 'Students without a chat that receives lesson reminders.',
+      }),
+  })
+  .strict()
+  .meta({
+    id: 'VacationNoticePreviewResponse',
+    description: 'Who will be told about a vacation in Telegram.',
+  });
+
+export type VacationNoticePreviewResponseDto = z.infer<
+  typeof vacationNoticePreviewResponseSchema
+>;
+
+export const vacationNoticeSentResponseSchema = z
+  .object({
+    recipientsCount: z.number().int().meta({
+      description: 'Students whose messages were queued.',
+    }),
+  })
+  .strict()
+  .meta({
+    id: 'VacationNoticeSentResponse',
+    description: 'Result of sending a vacation notice.',
+  });
+
+export type VacationNoticeSentResponseDto = z.infer<
+  typeof vacationNoticeSentResponseSchema
+>;
