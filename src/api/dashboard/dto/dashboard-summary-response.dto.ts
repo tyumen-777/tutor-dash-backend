@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { lessonAttendanceSchema } from '../../lesson/dto/create-lesson.dto.js';
+
 const money = (description: string, example: string) =>
   z.string().meta({ description, examples: [example] });
 
@@ -28,6 +30,11 @@ const dashboardLessonSchema = z.object({
   status: z
     .enum(['SCHEDULED', 'COMPLETED', 'CANCELED', 'RESCHEDULED', 'DELETED'])
     .meta({ description: 'Lesson status.', examples: ['COMPLETED'] }),
+  attendance: lessonAttendanceSchema.nullable().meta({
+    description:
+      'Whether the student attended or missed the lesson; null while the lesson is planned.',
+    examples: ['MISSED'],
+  }),
   topic: z.string().nullable().meta({ description: 'Lesson topic.' }),
   teacher: z.object({
     id: z.uuid().meta({ description: 'Teacher ID.' }),

@@ -1,0 +1,2539 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-12-26T00:00:00.000Z",
+  "__export_source": "edudash",
+  "resources": [
+    {
+      "_id": "wrk_edudash",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "EduDash API",
+      "description": "",
+      "scope": "collection"
+    },
+    {
+      "_id": "fld_01",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Auth",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 100
+    },
+    {
+      "_id": "req_001",
+      "_type": "request",
+      "parentId": "fld_01",
+      "name": "Вход в систему",
+      "description": "`POST /auth/login`\n\nПроверяет учетные данные пользователя и устанавливает cookie сессии.\n\n**Поля тела:**\n\n- `email` (string, обязательное)\n- `password` (string, обязательное) — User password.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/auth/login",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"{{ _.email }}\",\n  \"password\": \"{{ _.password }}\"\n}"
+      }
+    },
+    {
+      "_id": "req_002",
+      "_type": "request",
+      "parentId": "fld_01",
+      "name": "Получение текущей сессии",
+      "description": "`GET /auth/me`\n\nВозвращает данные авторизованного пользователя, активной сессии и список его организаций.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/auth/me",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_003",
+      "_type": "request",
+      "parentId": "fld_01",
+      "name": "Выбор активной организации",
+      "description": "`POST /auth/active-organization`\n\nДелает указанную организацию активной для текущей сессии. Пользователь должен состоять в этой организации.\n\n**Поля тела:**\n\n- `organizationId` (string, обязательное) — ID of the organization to make active.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/auth/active-organization",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"organizationId\": \"{{ _.organizationId }}\"\n}"
+      }
+    },
+    {
+      "_id": "req_004",
+      "_type": "request",
+      "parentId": "fld_01",
+      "name": "Выход из системы",
+      "description": "`POST /auth/logout`\n\nЗавершает текущую сессию и удаляет cookie сессии. Без активной сессии просто очищает cookie.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/auth/logout",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_02",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Admin",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 200
+    },
+    {
+      "_id": "req_005",
+      "_type": "request",
+      "parentId": "fld_02",
+      "name": "Создание организации с владельцем",
+      "description": "`POST /admin/organizations`\n\nСоздает новую организацию и первого пользователя-владельца от имени администратора.\n\n**Поля тела:**\n\n- `organizationName` (string, обязательное) — Display name of the organization.\n- `organizationSlug` (string) — URL-safe organization slug.\n- `ownerEmail` (string, обязательное)\n- `ownerName` (string, обязательное) — Name of the first organization owner.\n- `ownerPassword` (string, обязательное) — Initial password for the organization owner.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/admin/organizations",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"organizationName\": \"EduDash Academy\",\n  \"organizationSlug\": \"edudash-academy\",\n  \"ownerEmail\": \"owner@example.com\",\n  \"ownerName\": \"Ada Lovelace\",\n  \"ownerPassword\": \"correct-horse-battery-staple\"\n}"
+      }
+    },
+    {
+      "_id": "fld_03",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Organization",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 300
+    },
+    {
+      "_id": "req_006",
+      "_type": "request",
+      "parentId": "fld_03",
+      "name": "Реквизиты школы",
+      "description": "`GET /organization`\n\nВозвращает название, адрес (slug), часовой пояс и валюту активной организации.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/organization",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_007",
+      "_type": "request",
+      "parentId": "fld_03",
+      "name": "Изменение реквизитов школы",
+      "description": "`PATCH /organization`\n\nМеняет название, часовой пояс и Telegram-уведомления ученикам: о проведённом занятии и порог низкого остатка. Валюта и slug не меняются: валюта записана в каждой оплате и расходе.\n\n**Поля тела:**\n\n- `name` (string) — Display name of the organization.\n- `timezone` (string) — IANA timezone of the school: day boundaries for lessons and monthly totals.\n- `lowBalanceNotifyAt` (integer | null) — Notify the student in Telegram when this many paid lessons are left; null turns the notification off.\n- `notifyLessonCompleted` (boolean) — Send the student a Telegram message after each held lesson with the lessons left.\n- `lessonReminderMinutes` (integer[]) — Minutes before a planned lesson to remind about it, in the Telegram chats with reminders turned on: up to 2 of 30, 60, 120, 180, 360, 720, 1440, 2880. An empty list turns reminders off.\n- `lessonDurations` (integer[]) — Lesson durations (minutes) offered when registering a lesson. Lessons already held keep their duration.\n- `defaultLessonDuration` (integer) — Duration preselected in the lesson form; must be one of lessonDurations.\n- `missedLessonPayShare` (object) — Share of the hourly rate paid to the teacher for a lesson the student missed: numerator/denominator (2/3, 1/2, 67/100; 0/1 — unpaid, 1/1 — full rate). Rounded up to 5. The student is always charged one lesson. Lessons already marked missed keep their share.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/organization",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"EduDash Academy\",\n  \"timezone\": \"Europe/Moscow\",\n  \"lowBalanceNotifyAt\": 1,\n  \"notifyLessonCompleted\": true,\n  \"lessonReminderMinutes\": [\n    1440,\n    120\n  ],\n  \"lessonDurations\": [\n    45,\n    60\n  ],\n  \"defaultLessonDuration\": 60,\n  \"missedLessonPayShare\": {\n    \"numerator\": 2,\n    \"denominator\": 3\n  }\n}"
+      }
+    },
+    {
+      "_id": "req_008",
+      "_type": "request",
+      "parentId": "fld_03",
+      "name": "Сотрудники школы",
+      "description": "`GET /organization/members`\n\nВозвращает участников активной организации с ролями и привязанной карточкой преподавателя.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/organization/members",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_009",
+      "_type": "request",
+      "parentId": "fld_03",
+      "name": "Удаление сотрудника",
+      "description": "`DELETE /organization/members/{id}`\n\nЗакрывает сотруднику доступ в активную школу и отменяет его ожидающие приглашения. Учётная запись, внесённые им данные и карточка преподавателя сохраняются. Владельца может удалить только другой владелец.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/organization/members/{{ _.memberId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_04",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Organization invitations",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 400
+    },
+    {
+      "_id": "req_010",
+      "_type": "request",
+      "parentId": "fld_04",
+      "name": "Создание приглашения в организацию",
+      "description": "`POST /organization/invitations`\n\nСоздает приглашение для пользователя в активную организацию с указанной ролью.\n\n**Поля тела:**\n\n- `email` (string, обязательное)\n- `role` (admin | manager | teacher | accountant, обязательное) — Role granted to an invited organization member.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/organization/invitations",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"user@example.com\",\n  \"role\": \"teacher\"\n}"
+      }
+    },
+    {
+      "_id": "req_011",
+      "_type": "request",
+      "parentId": "fld_04",
+      "name": "Ожидающие приглашения сотрудников",
+      "description": "`GET /organization/invitations`\n\nВозвращает непринятые приглашения в активную организацию, включая просроченные. Приглашения в кабинет преподавателя сюда не входят.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/organization/invitations",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_012",
+      "_type": "request",
+      "parentId": "fld_04",
+      "name": "Отзыв приглашения",
+      "description": "`DELETE /organization/invitations/{id}`\n\nОтменяет ожидающее приглашение сотрудника: ссылка перестаёт работать.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/organization/invitations/{{ _.invitationId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_013",
+      "_type": "request",
+      "parentId": "fld_04",
+      "name": "Получение приглашения",
+      "description": "`GET /organization/invitations/{id}`\n\nВозвращает публичные данные приглашения по его идентификатору.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/organization/invitations/{{ _.invitationId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_014",
+      "_type": "request",
+      "parentId": "fld_04",
+      "name": "Повторная отправка письма с приглашением",
+      "description": "`POST /organization/invitations/{id}/resend`\n\nСтавит письмо с приглашением сотрудника в очередь ещё раз. Не чаще раза в минуту и 5 раз в сутки.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/organization/invitations/{{ _.invitationId }}/resend",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_015",
+      "_type": "request",
+      "parentId": "fld_04",
+      "name": "Принятие приглашения",
+      "description": "`POST /organization/invitations/{id}/accept`\n\nПринимает приглашение в организацию и при необходимости создает или обновляет учетную запись пользователя.\n\n**Поля тела:**\n\n- `name` (string) — Name to set when accepting the invitation.\n- `password` (string) — Password to set when the invited user creates an account.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/organization/invitations/{{ _.invitationId }}/accept",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Grace Hopper\",\n  \"password\": \"correct-horse-battery-staple\"\n}"
+      }
+    },
+    {
+      "_id": "fld_05",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Teachers",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 500
+    },
+    {
+      "_id": "req_016",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Список учителей",
+      "description": "`GET /teachers`\n\nВозвращает учителей активной организации с поиском, фильтром по статусу (активные, архив, все) и пагинацией. Сортировка по ФИО.\n\n**Query-параметры:**\n\n- `search` (string) — Case-insensitive search by full name, email, phone or Telegram.\n- `status` (active | archived | all) — Filter by teacher status: active, archived or all.\n- `limit` (integer) — Page size.\n- `offset` (integer) — Number of teachers to skip.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/teachers",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "search",
+          "value": "иванова",
+          "description": "Case-insensitive search by full name, email, phone or Telegram.",
+          "disabled": true
+        },
+        {
+          "name": "status",
+          "value": "active",
+          "description": "Filter by teacher status: active, archived or all.",
+          "disabled": true
+        },
+        {
+          "name": "limit",
+          "value": "20",
+          "description": "Page size.",
+          "disabled": true
+        },
+        {
+          "name": "offset",
+          "value": "0",
+          "description": "Number of teachers to skip.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_017",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Добавление учителя",
+      "description": "`POST /teachers`\n\nДобавляет учителя в активную организацию: ФИО, почта, телефон, Telegram, ставка в час и дата начала работы.\n\n**Поля тела:**\n\n- `fullName` (string, обязательное) — Full name of the teacher.\n- `email` (string)\n- `phone` (string) — Teacher phone number.\n- `telegram` (string) — Telegram username. Accepts \"username\", \"@username\" or \"t.me/username\"; stored without \"@\".\n- `hourlyRate` (number | string, обязательное)\n- `startedOn` (date, обязательное) — Employment start date (YYYY-MM-DD).",
+      "method": "POST",
+      "url": "{{ _.base_url }}/teachers",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"fullName\": \"Иванова Мария Петровна\",\n  \"email\": \"user@example.com\",\n  \"phone\": \"+7 912 345-67-89\",\n  \"telegram\": \"@maria_teacher\",\n  \"hourlyRate\": 1500,\n  \"startedOn\": \"2026-10-01\"\n}"
+      }
+    },
+    {
+      "_id": "req_018",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Получение учителя",
+      "description": "`GET /teachers/{id}`\n\nВозвращает учителя активной организации по идентификатору.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_019",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Изменение учителя",
+      "description": "`PATCH /teachers/{id}`\n\nМеняет ФИО, контакты и дату начала работы. Ставка меняется отдельно, через /teachers/:id/rates. Пустая строка или null очищает контакт.\n\n**Поля тела:**\n\n- `fullName` (string) — Full name of the teacher.\n- `email` (string | null)\n- `phone` (string | null)\n- `telegram` (string | null)\n- `startedOn` (date) — Employment start date (YYYY-MM-DD).",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 1900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"fullName\": \"Иванова Мария Петровна\",\n  \"email\": \"user@example.com\",\n  \"phone\": \"+7 912 345-67-89\",\n  \"telegram\": \"@maria_teacher\",\n  \"startedOn\": \"2026-10-01\"\n}"
+      }
+    },
+    {
+      "_id": "req_020",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Удаление учителя",
+      "description": "`DELETE /teachers/{id}`\n\nФизически удаляет учителя, созданного по ошибке. Учителя, у которого есть занятия или шаблоны расписания, удалить нельзя: его нужно перевести в архив.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_021",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Перевод учителя в архив",
+      "description": "`POST /teachers/{id}/archive`\n\nУвольняет учителя: сохраняет дату увольнения, отменяет его будущие запланированные занятия и закрывает шаблоны расписания текущей датой. Прошедшие занятия остаются в истории.\n\n**Поля тела:**\n\n- `endedOn` (date) — Employment end date (YYYY-MM-DD). Defaults to today in the organization timezone.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/archive",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"endedOn\": \"2026-10-20\"\n}"
+      }
+    },
+    {
+      "_id": "req_022",
+      "_type": "request",
+      "parentId": "fld_05",
+      "name": "Восстановление учителя из архива",
+      "description": "`POST /teachers/{id}/restore`\n\nВозвращает учителя из архива вместе со всей историей занятий. Расписание нужно составить заново.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/restore",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_06",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Teacher access",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 600
+    },
+    {
+      "_id": "req_023",
+      "_type": "request",
+      "parentId": "fld_06",
+      "name": "Доступ учителя в личный кабинет",
+      "description": "`GET /teachers/{id}/access`\n\nПоказывает, есть ли у учителя вход в личный кабинет или ожидающее приглашение.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/access",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_024",
+      "_type": "request",
+      "parentId": "fld_06",
+      "name": "Закрытие доступа учителя",
+      "description": "`DELETE /teachers/{id}/access`\n\nОтменяет приглашение и отвязывает учётную запись. Участник только с ролью teacher удаляется из школы.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/access",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_025",
+      "_type": "request",
+      "parentId": "fld_06",
+      "name": "Приглашение учителя в личный кабинет",
+      "description": "`POST /teachers/{id}/access/invite`\n\nСоздаёт приглашение с ролью teacher, привязанное к карточке учителя; прежнее приглашение отменяется. Если пользователь с этой почтой уже состоит в школе, карточка сразу привязывается к нему.\n\n**Поля тела:**\n\n- `email` (string)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/access/invite",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"user@example.com\"\n}"
+      }
+    },
+    {
+      "_id": "req_026",
+      "_type": "request",
+      "parentId": "fld_06",
+      "name": "Повторная отправка письма с приглашением учителю",
+      "description": "`POST /teachers/{id}/access/resend`\n\nСтавит письмо с действующим приглашением в очередь ещё раз. Не чаще раза в минуту и 5 раз в сутки.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/access/resend",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_07",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Teacher rates",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 700
+    },
+    {
+      "_id": "req_027",
+      "_type": "request",
+      "parentId": "fld_07",
+      "name": "Ставки учителя",
+      "description": "`GET /teachers/{id}/rates`\n\nВсе ставки учителя с датами начала, включая будущие. Сортировка от поздних к ранним.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/rates",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_028",
+      "_type": "request",
+      "parentId": "fld_07",
+      "name": "Смена ставки учителя",
+      "description": "`POST /teachers/{id}/rates`\n\nВносит ставку с датой начала; ставка на ту же дату заменяется. Занятия оплачиваются по ставке на дату занятия. Уже проведённые невыплаченные занятия пересчитываются, только если recalculateLessons = true; выплаченные не меняются.\n\n**Поля тела:**\n\n- `hourlyRate` (number | string, обязательное)\n- `effectiveFrom` (date, обязательное) — First day the rate applies to, in the school calendar (YYYY-MM-DD). May be in the past or in the future.\n- `recalculateLessons` (boolean) — Whether to recalculate held unpaid lessons the rate applies to. Required when there are such lessons (409 otherwise).",
+      "method": "POST",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/rates",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"hourlyRate\": 1500,\n  \"effectiveFrom\": \"2027-01-01\",\n  \"recalculateLessons\": true\n}"
+      }
+    },
+    {
+      "_id": "req_029",
+      "_type": "request",
+      "parentId": "fld_07",
+      "name": "Предпросмотр смены ставки",
+      "description": "`GET /teachers/{id}/rates/preview`\n\nПоказывает, сколько уже проведённых невыплаченных занятий затронет ставка и как изменится начисление. Ничего не сохраняет.\n\n**Query-параметры:**\n\n- `hourlyRate` (number | string, обязательное)\n- `effectiveFrom` (date, обязательное) — First day the rate applies to, in the school calendar (YYYY-MM-DD). May be in the past or in the future.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/rates/preview",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "hourlyRate",
+          "value": "1500",
+          "description": "",
+          "disabled": false
+        },
+        {
+          "name": "effectiveFrom",
+          "value": "2027-01-01",
+          "description": "First day the rate applies to, in the school calendar (YYYY-MM-DD). May be in the past or in the future.",
+          "disabled": false
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 2900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_030",
+      "_type": "request",
+      "parentId": "fld_07",
+      "name": "Удаление будущей ставки",
+      "description": "`DELETE /teachers/{id}/rates/{rateId}`\n\nУдаляет ставку, которая ещё не начала действовать.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/teachers/{{ _.teacherId }}/rates/{{ _.rateId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_08",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Students",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 800
+    },
+    {
+      "_id": "req_031",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Список учеников",
+      "description": "`GET /students`\n\nВозвращает учеников активной организации с поиском, фильтрами по статусу и преподавателю и пагинацией. Без фильтра архивные ученики не показываются. Сортировка по фамилии и имени.\n\n**Query-параметры:**\n\n- `search` (string) — Case-insensitive search by name, email, phone or Telegram.\n- `status` (LEAD | ACTIVE | PAUSED | ARCHIVED | ALL) — Filter by student status. ALL returns every student; when omitted, archived students are excluded.\n- `teacherId` (uuid) — Only students assigned to this teacher.\n- `limit` (integer) — Page size.\n- `offset` (integer) — Number of students to skip.\n- `sort` (name | lessonsLeft) — Sort field: name (last name, then first name) or lessonsLeft (remaining lessons; ties are ordered by name).\n- `order` (asc | desc) — Sort direction.\n- `focusId` (uuid) — Return the page that contains this student: offset is moved to the start of that page and echoed back. Ignored when the student does not match the filters.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/students",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "search",
+          "value": "смирнова",
+          "description": "Case-insensitive search by name, email, phone or Telegram.",
+          "disabled": true
+        },
+        {
+          "name": "status",
+          "value": "ACTIVE",
+          "description": "Filter by student status. ALL returns every student; when omitted, archived students are excluded.",
+          "disabled": true
+        },
+        {
+          "name": "teacherId",
+          "value": "{{ _.teacherId }}",
+          "description": "Only students assigned to this teacher.",
+          "disabled": true
+        },
+        {
+          "name": "limit",
+          "value": "20",
+          "description": "Page size.",
+          "disabled": true
+        },
+        {
+          "name": "offset",
+          "value": "0",
+          "description": "Number of students to skip.",
+          "disabled": true
+        },
+        {
+          "name": "sort",
+          "value": "name",
+          "description": "Sort field: name (last name, then first name) or lessonsLeft (remaining lessons; ties are ordered by name).",
+          "disabled": true
+        },
+        {
+          "name": "order",
+          "value": "asc",
+          "description": "Sort direction.",
+          "disabled": true
+        },
+        {
+          "name": "focusId",
+          "value": "01929b3e-7c4a-7d2e-9f6b-1c2d3e4f5a6b",
+          "description": "Return the page that contains this student: offset is moved to the start of that page and echoed back. Ignored when the student does not match the filters.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 3100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_032",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Добавление ученика",
+      "description": "`POST /students`\n\nДобавляет ученика в активную организацию: имя, фамилия, контакты и Telegram, основной преподаватель, уровень, дата рождения, часовой пояс, начальный статус (лид или активный) и заметка.\n\n**Поля тела:**\n\n- `firstName` (string, обязательное) — First name of the student.\n- `lastName` (string) — Last name of the student.\n- `email` (string)\n- `phone` (string) — Student phone number.\n- `telegram` (string) — Telegram username. Accepts \"username\", \"@username\" or \"t.me/username\"; stored without \"@\".\n- `teacherIds` (uuid[]) — IDs of the teachers of the student. A lesson with any of them is deducted from the same student balance. New ones must be active teachers of the organization.\n- `levelId` (uuid) — ID of a study level of the organization.\n- `birthDate` (date) — Birth date (YYYY-MM-DD).\n- `timezone` (string) — IANA timezone of the student. Defaults to the organization timezone.\n- `lessonDuration` (integer) — Lesson duration of the student in minutes, one of those enabled in the school settings. Applies to new lessons only. Defaults to the school default duration.\n- `status` (LEAD | ACTIVE) — Initial status: LEAD (trial / prospect) or ACTIVE.\n- `note` (string) — Free-form note.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/students",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"firstName\": \"Анна\",\n  \"lastName\": \"Смирнова\",\n  \"email\": \"user@example.com\",\n  \"phone\": \"+7 912 345-67-89\",\n  \"telegram\": \"@anna_smirnova\",\n  \"birthDate\": \"2012-05-14\",\n  \"timezone\": \"Asia/Yekaterinburg\",\n  \"lessonDuration\": 45,\n  \"status\": \"ACTIVE\",\n  \"note\": \"Готовится к ОГЭ по математике\"\n}"
+      }
+    },
+    {
+      "_id": "req_033",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Получение ученика",
+      "description": "`GET /students/{id}`\n\nВозвращает ученика активной организации по идентификатору.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_034",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Изменение ученика",
+      "description": "`PATCH /students/{id}`\n\nМеняет данные ученика: имя, фамилию, контакты, преподавателя, уровень, дату рождения, часовой пояс, статус (лид, активный или пауза) и заметку. Пустая строка или null очищает необязательное поле.\n\n**Поля тела:**\n\n- `firstName` (string) — First name of the student.\n- `lastName` (string | null)\n- `email` (string | null)\n- `phone` (string | null)\n- `telegram` (string | null)\n- `teacherIds` (uuid[]) — IDs of the teachers of the student. A lesson with any of them is deducted from the same student balance. New ones must be active teachers of the organization.\n- `levelId` (uuid | null)\n- `birthDate` (date | null)\n- `timezone` (string | null)\n- `lessonDuration` (integer | null)\n- `status` (LEAD | ACTIVE | PAUSED) — LEAD, ACTIVE or PAUSED. An archived student is returned via POST /students/:id/restore.\n- `note` (string | null)",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"firstName\": \"Анна\",\n  \"lastName\": \"Смирнова\",\n  \"email\": \"user@example.com\",\n  \"phone\": \"+7 912 345-67-89\",\n  \"telegram\": \"@anna_smirnova\",\n  \"birthDate\": \"2012-05-14\",\n  \"timezone\": \"Asia/Yekaterinburg\",\n  \"lessonDuration\": 45,\n  \"status\": \"ACTIVE\",\n  \"note\": \"Готовится к ОГЭ по математике\"\n}"
+      }
+    },
+    {
+      "_id": "req_035",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Удаление ученика",
+      "description": "`DELETE /students/{id}`\n\nФизически удаляет ученика, созданного по ошибке, вместе с его шаблонами расписания и связями с родителями. Ученика, у которого есть занятия, абонементы или платежи, удалить нельзя: его нужно перевести в архив.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_036",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Баланс занятий ученика",
+      "description": "`GET /students/{id}/balance`\n\nВозвращает, сколько занятий начислено по оплаченным пакетам, сколько использовано и сколько осталось, а также дату последней оплаты. Отменённые пакеты не учитываются.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/balance",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_037",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Перевод ученика в архив",
+      "description": "`POST /students/{id}/archive`\n\nУченик закончил обучение: история занятий и оплат остаётся, будущие запланированные занятия отменяются, шаблоны расписания закрываются. Остаток оплаченных занятий сохраняется. Архивному ученику нельзя внести занятие или оплату.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/archive",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_038",
+      "_type": "request",
+      "parentId": "fld_08",
+      "name": "Восстановление ученика из архива",
+      "description": "`POST /students/{id}/restore`\n\nВозвращает ученика из архива в статус «активный» вместе с историей и остатком занятий. Расписание нужно составить заново.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/restore",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_09",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Study levels",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 900
+    },
+    {
+      "_id": "req_039",
+      "_type": "request",
+      "parentId": "fld_09",
+      "name": "Список уровней обучения",
+      "description": "`GET /study-levels`\n\nВозвращает все уровни обучения активной организации с количеством учеников на каждом. Сортировка по обозначению.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/study-levels",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 3900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_040",
+      "_type": "request",
+      "parentId": "fld_09",
+      "name": "Создание уровня обучения",
+      "description": "`POST /study-levels`\n\nДобавляет уровень обучения: обозначение (например, A1) и название (Beginner). Обозначение уникально в пределах школы.\n\n**Поля тела:**\n\n- `code` (string, обязательное) — Short level code, unique within the school.\n- `name` (string, обязательное) — Level name.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/study-levels",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"code\": \"A1\",\n  \"name\": \"Beginner\"\n}"
+      }
+    },
+    {
+      "_id": "req_041",
+      "_type": "request",
+      "parentId": "fld_09",
+      "name": "Изменение уровня обучения",
+      "description": "`PATCH /study-levels/{id}`\n\nМеняет обозначение или название уровня. Ученики с этим уровнем сразу видят новые значения.\n\n**Поля тела:**\n\n- `code` (string) — Short level code, unique within the school.\n- `name` (string) — Level name.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/study-levels/{{ _.levelId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"code\": \"A1\",\n  \"name\": \"Beginner\"\n}"
+      }
+    },
+    {
+      "_id": "req_042",
+      "_type": "request",
+      "parentId": "fld_09",
+      "name": "Удаление уровня обучения",
+      "description": "`DELETE /study-levels/{id}`\n\nУдаляет уровень, который не назначен ни одному ученику. Сначала смените уровень у учеников.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/study-levels/{{ _.levelId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_10",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Payments",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1000
+    },
+    {
+      "_id": "req_043",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Список поступлений",
+      "description": "`GET /payments`\n\nВозвращает оплаты учеников активной организации с фильтрами по периоду, ученику, способу и статусу, пагинацией и итогами по проведённым оплатам. Сортировка от новых к старым.\n\n**Query-параметры:**\n\n- `from` (date) — Payments made on or after this date (YYYY-MM-DD).\n- `to` (date) — Payments made on or before this date (YYYY-MM-DD).\n- `studentId` (uuid) — Only payments of this student.\n- `method` (CASH | CARD | TRANSFER | OTHER) — Filter by payment method.\n- `status` (COMPLETED | CANCELED) — Filter by payment status.\n- `hasRefunds` (true | false) — true — only payments with refunds; from, to and method then apply to the refund instead of the payment.\n- `limit` (integer) — Page size.\n- `offset` (integer) — Number of payments to skip.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/payments",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-10-01",
+          "description": "Payments made on or after this date (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "to",
+          "value": "2026-10-31",
+          "description": "Payments made on or before this date (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "studentId",
+          "value": "{{ _.studentId }}",
+          "description": "Only payments of this student.",
+          "disabled": true
+        },
+        {
+          "name": "method",
+          "value": "CARD",
+          "description": "Filter by payment method.",
+          "disabled": true
+        },
+        {
+          "name": "status",
+          "value": "COMPLETED",
+          "description": "Filter by payment status.",
+          "disabled": true
+        },
+        {
+          "name": "hasRefunds",
+          "value": "true",
+          "description": "true — only payments with refunds; from, to and method then apply to the refund instead of the payment.",
+          "disabled": true
+        },
+        {
+          "name": "limit",
+          "value": "20",
+          "description": "Page size.",
+          "disabled": true
+        },
+        {
+          "name": "offset",
+          "value": "0",
+          "description": "Number of payments to skip.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 4300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_044",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Внесение оплаты",
+      "description": "`POST /payments`\n\nРегистрирует оплату ученика и начисляет ему пакет с указанным количеством занятий. Количество занятий задаётся вручную, потому что стоимость пакета у учеников может отличаться.\n\n**Поля тела:**\n\n- `studentId` (uuid, обязательное) — ID of the student who paid.\n- `amount` (number, обязательное) — Amount in the organization currency; must be greater than zero.\n- `lessonsCount` (integer, обязательное) — Number of lessons credited to the student for this payment.\n- `lessonDuration` (integer | null) — Lesson duration (minutes) the package was sold for; null = not specified. Informational: the lesson form warns about a mismatch, deduction is still one lesson.\n- `paidOn` (date, обязательное) — Payment date (YYYY-MM-DD).\n- `method` (CASH | CARD | TRANSFER | OTHER, обязательное) — Payment method: cash, card, bank transfer or other.\n- `comment` (string) — Free-form comment.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/payments",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"studentId\": \"{{ _.studentId }}\",\n  \"amount\": 12000,\n  \"lessonsCount\": 8,\n  \"lessonDuration\": 60,\n  \"paidOn\": \"2026-10-24\",\n  \"method\": \"TRANSFER\",\n  \"comment\": \"Оплата за ноябрь\"\n}"
+      }
+    },
+    {
+      "_id": "req_045",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Получение оплаты",
+      "description": "`GET /payments/{id}`\n\nВозвращает оплату активной организации по идентификатору.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/payments/{{ _.paymentId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_046",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Изменение оплаты",
+      "description": "`PATCH /payments/{id}`\n\nМеняет сумму, количество занятий, дату, способ или комментарий проведённой оплаты. Количество занятий нельзя сделать меньше уже использованного. Пока по оплате есть возвраты, сумму, количество занятий и дату менять нельзя. В закрытом месяце (и при переносе даты в него или из него) можно поправить только комментарий.\n\n**Поля тела:**\n\n- `amount` (number) — Amount in the organization currency; must be greater than zero.\n- `lessonsCount` (integer) — Number of lessons credited to the student for this payment.\n- `lessonDuration` (integer | null) — Lesson duration (minutes) the package was sold for; null = not specified. Informational: the lesson form warns about a mismatch, deduction is still one lesson.\n- `paidOn` (date) — Payment date (YYYY-MM-DD).\n- `method` (CASH | CARD | TRANSFER | OTHER) — Payment method: cash, card, bank transfer or other.\n- `comment` (string) — Free-form comment; an empty string clears it.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/payments/{{ _.paymentId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"amount\": 12000,\n  \"lessonsCount\": 8,\n  \"lessonDuration\": 60,\n  \"paidOn\": \"2026-10-24\",\n  \"method\": \"TRANSFER\",\n  \"comment\": \"Оплата за ноябрь\"\n}"
+      }
+    },
+    {
+      "_id": "req_047",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Отмена оплаты",
+      "description": "`POST /payments/{id}/cancel`\n\nПереводит оплату в статус «Отменена» и аннулирует начисленный пакет. Оплата остаётся в истории. Если занятия из пакета уже списаны или по оплате есть возвраты, отменить её нельзя.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/payments/{{ _.paymentId }}/cancel",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_048",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Возврат денег",
+      "description": "`POST /payments/{id}/refunds`\n\nВозвращает деньги за неиспользованные занятия пакета: занятия списываются с баланса, а сумма вычитается из поступлений месяца возврата. Сумма может отличаться от стоимости занятий — разница попадает в прибыль. Оплата при этом может быть из закрытого месяца, а ученик — в архиве.\n\n**Поля тела:**\n\n- `lessonsCount` (integer, обязательное) — Unused lessons of the package to take off the balance; at most what is left in it.\n- `amount` (number, обязательное) — Money returned; may differ from the value of the lessons, but not exceed what is left of the payment.\n- `refundedOn` (date, обязательное) — Refund date (YYYY-MM-DD): not in the future and not before the payment.\n- `method` (CASH | CARD | TRANSFER | OTHER, обязательное) — Payment method: cash, card, bank transfer or other.\n- `comment` (string) — Free-form comment.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/payments/{{ _.paymentId }}/refunds",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"lessonsCount\": 5,\n  \"amount\": 7500,\n  \"refundedOn\": \"2026-12-16\",\n  \"method\": \"TRANSFER\",\n  \"comment\": \"Оплата за ноябрь\"\n}"
+      }
+    },
+    {
+      "_id": "req_049",
+      "_type": "request",
+      "parentId": "fld_10",
+      "name": "Отмена возврата",
+      "description": "`POST /payments/{id}/refunds/{refundId}/cancel`\n\nОтменяет ошибочно оформленный возврат: занятия возвращаются в пакет и сначала гасят занятия, проведённые в долг.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/payments/{{ _.paymentId }}/refunds/{{ _.refundId }}/cancel",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 4900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_11",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Expenses",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1100
+    },
+    {
+      "_id": "req_050",
+      "_type": "request",
+      "parentId": "fld_11",
+      "name": "Список расходов",
+      "description": "`GET /expenses`\n\nВозвращает расходы активной организации с фильтрами по периоду, категориям, статусу и преподавателю, пагинацией и итогами без учёта отменённых расходов. Сортировка от новых к старым.\n\n**Query-параметры:**\n\n- `from` (date) — Expenses made on or after this date (YYYY-MM-DD).\n- `to` (date) — Expenses made on or before this date (YYYY-MM-DD).\n- `category` (string) — Comma-separated list of categories.\n- `status` (PAID | PENDING | CANCELED) — Filter by expense status.\n- `teacherId` (uuid) — Only salary expenses of this teacher.\n- `limit` (integer) — Page size.\n- `offset` (integer) — Number of expenses to skip.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/expenses",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-10-01",
+          "description": "Expenses made on or after this date (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "to",
+          "value": "2026-10-31",
+          "description": "Expenses made on or before this date (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "category",
+          "value": "RENT,SALARY",
+          "description": "Comma-separated list of categories.",
+          "disabled": true
+        },
+        {
+          "name": "status",
+          "value": "PAID",
+          "description": "Filter by expense status.",
+          "disabled": true
+        },
+        {
+          "name": "teacherId",
+          "value": "{{ _.teacherId }}",
+          "description": "Only salary expenses of this teacher.",
+          "disabled": true
+        },
+        {
+          "name": "limit",
+          "value": "20",
+          "description": "Page size.",
+          "disabled": true
+        },
+        {
+          "name": "offset",
+          "value": "0",
+          "description": "Number of expenses to skip.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 5000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_051",
+      "_type": "request",
+      "parentId": "fld_11",
+      "name": "Внесение расхода",
+      "description": "`POST /expenses`\n\nРегистрирует расход школы. Для зарплаты можно указать преподавателя, получившего выплату.\n\n**Поля тела:**\n\n- `spentOn` (date, обязательное) — Expense date (YYYY-MM-DD).\n- `amount` (number, обязательное) — Amount in the organization currency.\n- `category` (RENT | SALARY | MATERIALS | MARKETING | UTILITIES | SOFTWARE | HOUSEHOLD | TAXES | OTHER, обязательное) — Expense category: rent, staff salary (teacher payouts are created via POST /payouts), materials, marketing, utilities, software, household, taxes or other.\n- `recipient` (string) — Who received the money.\n- `method` (CASH | CARD | TRANSFER | OTHER, обязательное) — Payment method: cash, card, bank transfer or other.\n- `status` (PAID | PENDING) — PAID — already paid, PENDING — awaiting payment.\n- `description` (string, обязательное) — What the money was spent on.\n- `comment` (string) — Free-form comment.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/expenses",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"spentOn\": \"2026-10-01\",\n  \"amount\": 85000,\n  \"category\": \"RENT\",\n  \"recipient\": \"ООО «БизнесЦентр Плюс»\",\n  \"method\": \"TRANSFER\",\n  \"status\": \"PAID\",\n  \"description\": \"Аренда помещения за октябрь\",\n  \"comment\": \"Счёт № 124\"\n}"
+      }
+    },
+    {
+      "_id": "req_052",
+      "_type": "request",
+      "parentId": "fld_11",
+      "name": "Получение расхода",
+      "description": "`GET /expenses/{id}`\n\nВозвращает расход активной организации по идентификатору.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/expenses/{{ _.expenseId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_053",
+      "_type": "request",
+      "parentId": "fld_11",
+      "name": "Изменение расхода",
+      "description": "`PATCH /expenses/{id}`\n\nМеняет поля расхода. При смене категории с «Зарплата» на другую преподаватель отвязывается.\n\n**Поля тела:**\n\n- `spentOn` (date) — Expense date (YYYY-MM-DD).\n- `amount` (number) — Amount in the organization currency.\n- `category` (RENT | SALARY | MATERIALS | MARKETING | UTILITIES | SOFTWARE | HOUSEHOLD | TAXES | OTHER) — Expense category: rent, staff salary (teacher payouts are created via POST /payouts), materials, marketing, utilities, software, household, taxes or other.\n- `recipient` (string | string) — Who received the money; an empty string clears it.\n- `method` (CASH | CARD | TRANSFER | OTHER) — Payment method: cash, card, bank transfer or other.\n- `status` (PAID | PENDING) — PAID — already paid, PENDING — awaiting payment.\n- `description` (string) — What the money was spent on.\n- `comment` (string) — Free-form comment; an empty string clears it.\n- `teacherId` (null) — Only null is accepted: unlinks the teacher from a manual expense. Teacher salaries are created via POST /payouts.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/expenses/{{ _.expenseId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"spentOn\": \"2026-10-01\",\n  \"amount\": 85000,\n  \"category\": \"RENT\",\n  \"recipient\": \"ООО «БизнесЦентр Плюс»\",\n  \"method\": \"TRANSFER\",\n  \"status\": \"PAID\",\n  \"description\": \"Аренда помещения за октябрь\",\n  \"comment\": \"Счёт № 124\"\n}"
+      }
+    },
+    {
+      "_id": "req_054",
+      "_type": "request",
+      "parentId": "fld_11",
+      "name": "Отмена расхода",
+      "description": "`POST /expenses/{id}/cancel`\n\nПереводит расход в статус «Отменён». Расход остаётся в истории, но не входит в итоги.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/expenses/{{ _.expenseId }}/cancel",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_12",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Payouts",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1200
+    },
+    {
+      "_id": "req_055",
+      "_type": "request",
+      "parentId": "fld_12",
+      "name": "Отчёт о выплатах преподавателям",
+      "description": "`GET /payouts/report`\n\nВозвращает по каждому преподавателю начисления за проведённые занятия периода, уже выплаченную часть, остаток к выплате и невыплаченное до начала периода. Период считается по часовому поясу школы.\n\n**Query-параметры:**\n\n- `from` (date, обязательное) — Lessons on or after this date (YYYY-MM-DD).\n- `to` (date, обязательное) — Lessons on or before this date (YYYY-MM-DD).\n- `teacherId` (uuid) — Only this teacher.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/payouts/report",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-10-01",
+          "description": "Lessons on or after this date (YYYY-MM-DD).",
+          "disabled": false
+        },
+        {
+          "name": "to",
+          "value": "2026-10-31",
+          "description": "Lessons on or before this date (YYYY-MM-DD).",
+          "disabled": false
+        },
+        {
+          "name": "teacherId",
+          "value": "{{ _.teacherId }}",
+          "description": "Only this teacher.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 5500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_056",
+      "_type": "request",
+      "parentId": "fld_12",
+      "name": "Выплата преподавателю",
+      "description": "`POST /payouts`\n\nСоздаёт расход «Зарплата» на сумму начислений за все проведённые и ещё не выплаченные занятия преподавателя в периоде и отмечает эти занятия выплаченными. Отмена расхода снимает отметку.\n\n**Поля тела:**\n\n- `teacherId` (uuid, обязательное) — Teacher who receives the payout.\n- `from` (date, обязательное) — Pay for lessons on or after this date (YYYY-MM-DD).\n- `to` (date, обязательное) — Pay for lessons on or before this date (YYYY-MM-DD).\n- `paidOn` (date, обязательное) — Payout date (YYYY-MM-DD).\n- `method` (CASH | CARD | TRANSFER | OTHER, обязательное) — Payment method: cash, card, bank transfer or other.\n- `comment` (string) — Free-form comment.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/payouts",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"teacherId\": \"{{ _.teacherId }}\",\n  \"from\": \"2026-10-01\",\n  \"to\": \"2026-10-31\",\n  \"paidOn\": \"2026-11-02\",\n  \"method\": \"TRANSFER\",\n  \"comment\": \"Аванс\"\n}"
+      }
+    },
+    {
+      "_id": "fld_13",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Period locks",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1300
+    },
+    {
+      "_id": "req_057",
+      "_type": "request",
+      "parentId": "fld_13",
+      "name": "Закрытые месяцы",
+      "description": "`GET /period-locks`\n\nВозвращает закрытые месяцы школы (от новых к старым) и текущий месяц по календарю школы. Оплаты, занятия и расходы закрытого месяца нельзя вносить, менять и отменять.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/period-locks",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_058",
+      "_type": "request",
+      "parentId": "fld_13",
+      "name": "Закрытие месяца",
+      "description": "`POST /period-locks`\n\nЗакрывает завершившийся месяц: его оплаты, занятия и расходы больше нельзя вносить, менять и отменять (кроме комментариев, темы и домашнего задания). Операция попадает в историю.\n\n**Поля тела:**\n\n- `month` (string, обязательное) — Month (YYYY-MM).",
+      "method": "POST",
+      "url": "{{ _.base_url }}/period-locks",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"month\": \"2026-10\"\n}"
+      }
+    },
+    {
+      "_id": "req_059",
+      "_type": "request",
+      "parentId": "fld_13",
+      "name": "Открытие месяца",
+      "description": "`DELETE /period-locks/{month}`\n\nСнова открывает закрытый месяц для изменений. Доступно только владельцу, операция попадает в историю.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/period-locks/{{ _.month }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 5900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_14",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Finance logs",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1400
+    },
+    {
+      "_id": "req_060",
+      "_type": "request",
+      "parentId": "fld_14",
+      "name": "История финансовых операций",
+      "description": "`GET /finance-logs`\n\nКто и когда внёс, изменил или отменил оплату ученика, провёл или отменил выплату преподавателю, сменил ему ставку. Выплаты и ставки видны только owner, admin и accountant. Записи только добавляются и не редактируются. Сортировка от новых к старым.\n\n**Query-параметры:**\n\n- `from` (date) — Operations made on or after this date in the school timezone (YYYY-MM-DD).\n- `to` (date) — Operations made on or before this date in the school timezone (YYYY-MM-DD).\n- `action` (CREATED | UPDATED | CANCELED) — Operation: created, edited or canceled.\n- `entityType` (PAYMENT | PAYOUT | PERIOD | REFUND | RATE) — What the operation was made on: a student payment, a teacher payout, closing / reopening a month, a refund to a student or a change of a teacher hourly rate.\n- `studentId` (uuid) — Only operations related to this student.\n- `limit` (integer) — Page size.\n- `offset` (integer) — Number of operations to skip.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/finance-logs",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-11-01",
+          "description": "Operations made on or after this date in the school timezone (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "to",
+          "value": "2026-11-30",
+          "description": "Operations made on or before this date in the school timezone (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "action",
+          "value": "UPDATED",
+          "description": "Operation: created, edited or canceled.",
+          "disabled": true
+        },
+        {
+          "name": "entityType",
+          "value": "PAYOUT",
+          "description": "What the operation was made on: a student payment, a teacher payout, closing / reopening a month, a refund to a student or a change of a teacher hourly rate.",
+          "disabled": true
+        },
+        {
+          "name": "studentId",
+          "value": "{{ _.studentId }}",
+          "description": "Only operations related to this student.",
+          "disabled": true
+        },
+        {
+          "name": "limit",
+          "value": "50",
+          "description": "Page size.",
+          "disabled": true
+        },
+        {
+          "name": "offset",
+          "value": "0",
+          "description": "Number of operations to skip.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 6000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_15",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Lessons",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1500
+    },
+    {
+      "_id": "req_061",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Список занятий",
+      "description": "`GET /lessons`\n\nВозвращает занятия активной организации с фильтрами по периоду, преподавателю, ученику и статусу, пагинацией и итогами: проведённые занятия, начисления преподавателям и отмены. Сортировка от новых к старым.\n\n**Query-параметры:**\n\n- `from` (date) — Lessons on or after this date (YYYY-MM-DD).\n- `to` (date) — Lessons on or before this date (YYYY-MM-DD).\n- `teacherId` (uuid) — Only lessons of this teacher.\n- `studentId` (uuid) — Only lessons of this student.\n- `status` (SCHEDULED | COMPLETED | CANCELED | RESCHEDULED | DELETED) — Filter by lesson status. Without it deleted lessons are left out; DELETED lists only them.\n- `paidOut` (true | false) — true — only lessons included in a teacher payout, false — only lessons not paid out yet.\n- `upcoming` (true | false) — false — leave out planned lessons that have not started yet.\n- `limit` (integer) — Page size.\n- `offset` (integer) — Number of lessons to skip.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/lessons",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-10-01",
+          "description": "Lessons on or after this date (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "to",
+          "value": "2026-10-31",
+          "description": "Lessons on or before this date (YYYY-MM-DD).",
+          "disabled": true
+        },
+        {
+          "name": "teacherId",
+          "value": "{{ _.teacherId }}",
+          "description": "Only lessons of this teacher.",
+          "disabled": true
+        },
+        {
+          "name": "studentId",
+          "value": "{{ _.studentId }}",
+          "description": "Only lessons of this student.",
+          "disabled": true
+        },
+        {
+          "name": "status",
+          "value": "COMPLETED",
+          "description": "Filter by lesson status. Without it deleted lessons are left out; DELETED lists only them.",
+          "disabled": true
+        },
+        {
+          "name": "paidOut",
+          "value": "false",
+          "description": "true — only lessons included in a teacher payout, false — only lessons not paid out yet.",
+          "disabled": true
+        },
+        {
+          "name": "upcoming",
+          "value": "false",
+          "description": "false — leave out planned lessons that have not started yet.",
+          "disabled": true
+        },
+        {
+          "name": "limit",
+          "value": "20",
+          "description": "Page size.",
+          "disabled": true
+        },
+        {
+          "name": "offset",
+          "value": "0",
+          "description": "Number of lessons to skip.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 6100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_062",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Внесение проведённого занятия",
+      "description": "`POST /lessons`\n\nРегистрирует проведённое занятие. Длительность берётся из карточки ученика (без неё — по умолчанию школы), преподаватель изменить её не может. Списывает одно занятие с самого раннего активного пакета ученика и начисляет преподавателю оплату по его ставке за час. За 45 минут начисляется ставка / 60 × 45 с округлением вверх до 5.\n\n**Поля тела:**\n\n- `studentId` (uuid, обязательное) — ID of the student who attended the lesson.\n- `teacherId` (uuid, обязательное) — ID of the teacher who gave the lesson.\n- `startsAt` (date-time, обязательное) — Lesson start in ISO 8601 format. Cannot be in the future.\n- `durationMin` (integer) — Lesson duration in minutes. Defaults to the duration of the student (or the school default). Teachers cannot register a different one.\n- `topic` (string) — Lesson topic.\n- `homework` (string) — Homework.\n- `attendance` (ATTENDED | MISSED) — ATTENDED — the student attended; MISSED — the student missed the lesson without warning: one lesson is still deducted and the teacher gets the school share of the rate.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/lessons",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"studentId\": \"{{ _.studentId }}\",\n  \"teacherId\": \"{{ _.teacherId }}\",\n  \"startsAt\": \"2026-10-24T15:00:00.000Z\",\n  \"durationMin\": 60,\n  \"topic\": \"Present Perfect\",\n  \"homework\": \"Workbook p. 12, ex. 3\",\n  \"attendance\": \"ATTENDED\"\n}"
+      }
+    },
+    {
+      "_id": "req_063",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Календарь занятий",
+      "description": "`GET /lessons/calendar`\n\nВозвращает запланированные и проведённые занятия за период до 42 дней и число прошедших занятий без отметки. Преподаватель видит только свои занятия.\n\n**Query-параметры:**\n\n- `from` (date, обязательное) — First day (YYYY-MM-DD) in the school timezone.\n- `to` (date, обязательное) — Last day (YYYY-MM-DD), inclusive.\n- `teacherId` (uuid) — Only lessons of this teacher.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/lessons/calendar",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-12-14",
+          "description": "First day (YYYY-MM-DD) in the school timezone.",
+          "disabled": false
+        },
+        {
+          "name": "to",
+          "value": "2026-12-20",
+          "description": "Last day (YYYY-MM-DD), inclusive.",
+          "disabled": false
+        },
+        {
+          "name": "teacherId",
+          "value": "{{ _.teacherId }}",
+          "description": "Only lessons of this teacher.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 6300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_064",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Получение занятия",
+      "description": "`GET /lessons/{id}`\n\nВозвращает занятие активной организации по идентификатору.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/lessons/{{ _.lessonId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_065",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Изменение занятия",
+      "description": "`PATCH /lessons/{id}`\n\nМеняет тему, домашнее задание, время, длительность или преподавателя проведённого занятия. Начисление пересчитывается: при смене преподавателя — по его текущей ставке, иначе по ставке, зафиксированной при внесении. Списание у ученика не меняется; сменить ученика нельзя — отмените занятие и внесите заново.\n\n**Поля тела:**\n\n- `teacherId` (uuid) — ID of the teacher who gave the lesson.\n- `startsAt` (date-time) — Lesson start in ISO 8601 format. Cannot be in the future.\n- `durationMin` (integer) — Lesson duration in minutes: one of 30, 45, 60, 90 enabled in the school settings.\n- `attendance` (ATTENDED | MISSED) — ATTENDED — the student attended; MISSED — the student missed the lesson without warning: one lesson is still deducted and the teacher gets the school share of the rate.\n- `topic` (string) — Lesson topic; an empty string clears it.\n- `homework` (string) — Homework; an empty string clears it.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/lessons/{{ _.lessonId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"startsAt\": \"2026-10-24T15:00:00.000Z\",\n  \"durationMin\": 60,\n  \"attendance\": \"ATTENDED\",\n  \"topic\": \"Present Perfect\",\n  \"homework\": \"Workbook p. 12, ex. 3\"\n}"
+      }
+    },
+    {
+      "_id": "req_066",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Планирование занятия",
+      "description": "`POST /lessons/schedule`\n\nСоздаёт будущее занятие со статусом «Запланировано». У ученика ничего не списывается, преподавателю ничего не начисляется, пока занятие не отмечено.\n\n**Поля тела:**\n\n- `studentId` (uuid, обязательное) — ID of the student.\n- `teacherId` (uuid, обязательное) — ID of the teacher who gave the lesson.\n- `startsAt` (date-time, обязательное) — Planned lesson start in ISO 8601 format. Must be in the future.\n- `durationMin` (integer, обязательное) — Lesson duration in minutes: one of 30, 45, 60, 90 enabled in the school settings.\n- `topic` (string) — Lesson topic.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/lessons/schedule",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"studentId\": \"{{ _.studentId }}\",\n  \"teacherId\": \"{{ _.teacherId }}\",\n  \"startsAt\": \"2026-12-24T15:00:00.000Z\",\n  \"durationMin\": 60,\n  \"topic\": \"Present Perfect\"\n}"
+      }
+    },
+    {
+      "_id": "req_067",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Отметка запланированного занятия",
+      "description": "`POST /lessons/{id}/complete`\n\nОтмечает начавшееся или прошедшее занятие проведённым либо пропущенным: списывает занятие у ученика (или записывает в долг) и начисляет оплату преподавателю. Преподаватель отмечает только свои занятия.\n\n**Поля тела:**\n\n- `attendance` (ATTENDED | MISSED, обязательное) — ATTENDED — the student attended; MISSED — the student missed the lesson without warning: one lesson is still deducted and the teacher gets the school share of the rate.\n- `topic` (string) — Lesson topic.\n- `homework` (string) — Homework.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/lessons/{{ _.lessonId }}/complete",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"attendance\": \"ATTENDED\",\n  \"topic\": \"Present Perfect\",\n  \"homework\": \"Workbook p. 12, ex. 3\"\n}"
+      }
+    },
+    {
+      "_id": "req_068",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Перенос запланированного занятия",
+      "description": "`POST /lessons/{id}/reschedule`\n\nИсходное занятие получает статус «Перенесено», на новое время создаётся новое запланированное занятие. Можно сменить преподавателя и длительность.\n\n**Поля тела:**\n\n- `startsAt` (date-time, обязательное) — Planned lesson start in ISO 8601 format. Must be in the future.\n- `teacherId` (uuid) — ID of the teacher who gave the lesson.\n- `durationMin` (integer) — Lesson duration in minutes: one of 30, 45, 60, 90 enabled in the school settings.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/lessons/{{ _.lessonId }}/reschedule",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"startsAt\": \"2026-12-24T15:00:00.000Z\",\n  \"durationMin\": 60\n}"
+      }
+    },
+    {
+      "_id": "req_069",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Отмена занятия",
+      "description": "`POST /lessons/{id}/cancel`\n\nПереводит занятие в статус «Отменено». У проведённого занятие возвращается ученику в пакет, а начисление преподавателю больше не учитывается; у запланированного возвращать нечего. Занятие остаётся в истории.\n\n**Поля тела:**\n\n- `reason` (string) — Why the lesson is canceled.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/lessons/{{ _.lessonId }}/cancel",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 6900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"reason\": \"Добавлено по ошибке\"\n}"
+      }
+    },
+    {
+      "_id": "req_070",
+      "_type": "request",
+      "parentId": "fld_15",
+      "name": "Удаление занятия",
+      "description": "`POST /lessons/{id}/delete`\n\nУдаляет занятие, внесённое по ошибке: статус «Удалено», причина и автор сохраняются. У проведённого занятия списание возвращается ученику в пакет, а начисление преподавателю больше не учитывается. Удалённые занятия не попадают в список и итоги без фильтра status=DELETED.\n\n**Поля тела:**\n\n- `reason` (string, обязательное) — Why the lesson is deleted.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/lessons/{{ _.lessonId }}/delete",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"reason\": \"Внесено дважды\"\n}"
+      }
+    },
+    {
+      "_id": "fld_16",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Schedule rules",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1600
+    },
+    {
+      "_id": "req_071",
+      "_type": "request",
+      "parentId": "fld_16",
+      "name": "Расписание ученика",
+      "description": "`GET /schedule-rules`\n\nЕженедельные занятия ученика: действующие и будущие. Показывает даты ближайших 4 недель, на которые занятие не встало, потому что преподаватель занят. Преподаватель видит только свои занятия с учеником.\n\n**Query-параметры:**\n\n- `studentId` (uuid, обязательное) — Student whose schedule is requested.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/schedule-rules",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "studentId",
+          "value": "{{ _.studentId }}",
+          "description": "Student whose schedule is requested.",
+          "disabled": false
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 7100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_072",
+      "_type": "request",
+      "parentId": "fld_16",
+      "name": "Добавление занятий в расписание",
+      "description": "`POST /schedule-rules`\n\nСоздаёт еженедельные занятия по выбранным дням и сразу планирует их на 4 недели вперёд; дальше календарь пополняется каждый день. Даты, когда преподаватель занят, пропускаются. Возвращает всё расписание ученика.\n\n**Поля тела:**\n\n- `studentId` (uuid, обязательное) — ID of the student.\n- `teacherId` (uuid, обязательное) — ID of the teacher who gave the lesson.\n- `weekdays` (integer[], обязательное) — Days of the week; a separate rule is created for each.\n- `startTime` (string, обязательное) — Lesson start on the school clock, HH:mm.\n- `durationMin` (integer, обязательное) — Lesson duration in minutes: one of 30, 45, 60, 90 enabled in the school settings.\n- `validFrom` (date, обязательное) — First day of the schedule (YYYY-MM-DD), today or later, at most a year ahead.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/schedule-rules",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"studentId\": \"{{ _.studentId }}\",\n  \"teacherId\": \"{{ _.teacherId }}\",\n  \"weekdays\": [\n    2,\n    4\n  ],\n  \"startTime\": \"16:00\",\n  \"durationMin\": 60,\n  \"validFrom\": \"2026-12-21\"\n}"
+      }
+    },
+    {
+      "_id": "req_073",
+      "_type": "request",
+      "parentId": "fld_16",
+      "name": "Изменение всех занятий начиная с даты",
+      "description": "`POST /schedule-rules/{id}/change`\n\nМеняет преподавателя, день, время или длительность всех занятий расписания с указанной даты. Более ранние, отменённые и перенесённые вручную занятия остаются как есть. Возвращает всё расписание ученика.\n\n**Поля тела:**\n\n- `from` (date, обязательное) — First day (YYYY-MM-DD) the change applies to, today or later. Earlier lessons stay as they are.\n- `teacherId` (uuid) — ID of the teacher who gave the lesson.\n- `weekday` (integer) — ISO day of the week: 1 is Monday, 7 is Sunday.\n- `startTime` (string) — Lesson start on the school clock, HH:mm.\n- `durationMin` (integer) — Lesson duration in minutes: one of 30, 45, 60, 90 enabled in the school settings.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/schedule-rules/{{ _.scheduleRuleId }}/change",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"from\": \"2026-12-21\",\n  \"weekday\": 2,\n  \"startTime\": \"16:00\",\n  \"durationMin\": 60\n}"
+      }
+    },
+    {
+      "_id": "req_074",
+      "_type": "request",
+      "parentId": "fld_16",
+      "name": "Завершение занятий расписания",
+      "description": "`POST /schedule-rules/{id}/end`\n\nУбирает из календаря занятия расписания начиная с даты и больше их не создаёт. Прошедшие и перенесённые вручную занятия остаются. Возвращает всё расписание ученика.\n\n**Поля тела:**\n\n- `from` (date, обязательное) — First day (YYYY-MM-DD) without lessons of this schedule, today or later.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/schedule-rules/{{ _.scheduleRuleId }}/end",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"from\": \"2026-12-21\"\n}"
+      }
+    },
+    {
+      "_id": "fld_17",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Vacations",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1700
+    },
+    {
+      "_id": "req_075",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Каникулы",
+      "description": "`GET /vacations`\n\nКаникулы школы, а с studentId — ещё и каникулы этого ученика. Преподаватель видит каникулы только своих учеников.\n\n**Query-параметры:**\n\n- `studentId` (uuid) — Also return vacations of this student; without it only school vacations are returned.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/vacations",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "studentId",
+          "value": "{{ _.studentId }}",
+          "description": "Also return vacations of this student; without it only school vacations are returned.",
+          "disabled": true
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 7500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_076",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Добавление каникул",
+      "description": "`POST /vacations`\n\nУбирает из календаря занятия расписания в эти дни; после каникул занятия идут как обычно. Каникулы всей школы добавляют владелец и администратор, каникулы ученика — ещё и менеджер.\n\n**Поля тела:**\n\n- `studentId` (uuid) — Student on vacation; without it the whole school is.\n- `dateFrom` (date, обязательное) — First day without lessons (YYYY-MM-DD), today or later.\n- `dateTo` (date, обязательное) — Last day without lessons (YYYY-MM-DD), inclusive.\n- `name` (string | null) — Name shown in the calendar, e.g. New Year holidays.\n- `cancelSingleLessons` (boolean) — Also cancel single and manually moved lessons of these days. They do not come back when the vacation is shortened or deleted.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/vacations",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"dateFrom\": \"2026-12-31\",\n  \"dateTo\": \"2027-01-10\",\n  \"name\": \"Новогодние каникулы\",\n  \"cancelSingleLessons\": false\n}"
+      }
+    },
+    {
+      "_id": "req_077",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Предпросмотр каникул",
+      "description": "`POST /vacations/preview`\n\nСколько занятий исчезнет из календаря, если сохранить каникулы. Ничего не меняет.\n\n**Поля тела:**\n\n- `studentId` (uuid) — ID of the student.\n- `dateFrom` (date, обязательное) — First day without lessons (YYYY-MM-DD), today or later.\n- `dateTo` (date, обязательное) — Last day without lessons (YYYY-MM-DD), inclusive.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/vacations/preview",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"dateFrom\": \"2026-12-31\",\n  \"dateTo\": \"2027-01-10\"\n}"
+      }
+    },
+    {
+      "_id": "req_078",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Изменение каникул",
+      "description": "`PATCH /vacations/{id}`\n\nМеняет дни и название. В освободившиеся дни занятия возвращаются по расписанию.\n\n**Поля тела:**\n\n- `dateFrom` (date, обязательное) — First day without lessons (YYYY-MM-DD), today or later.\n- `dateTo` (date, обязательное) — Last day without lessons (YYYY-MM-DD), inclusive.\n- `name` (string | null) — Name shown in the calendar, e.g. New Year holidays.\n- `cancelSingleLessons` (boolean) — Also cancel single and manually moved lessons of these days. They do not come back when the vacation is shortened or deleted.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/vacations/{{ _.vacationId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"dateFrom\": \"2026-12-31\",\n  \"dateTo\": \"2027-01-10\",\n  \"name\": \"Новогодние каникулы\",\n  \"cancelSingleLessons\": false\n}"
+      }
+    },
+    {
+      "_id": "req_079",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Удаление каникул",
+      "description": "`DELETE /vacations/{id}`\n\nУдаляет каникулы; будущие занятия возвращаются по расписанию.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/vacations/{{ _.vacationId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 7900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_080",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Предпросмотр сообщения о каникулах",
+      "description": "`GET /vacations/{id}/notice`\n\nКому и что придёт в Telegram: дни каникул ученика и первое занятие после них. Ничего не отправляет.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/vacations/{{ _.vacationId }}/notice",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_081",
+      "_type": "request",
+      "parentId": "fld_17",
+      "name": "Сообщение о каникулах",
+      "description": "`POST /vacations/{id}/notice`\n\nОтправляет сообщение в чаты учеников, где включены напоминания о занятиях. Чат, который уже получил такое же сообщение, пропускается.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/vacations/{{ _.vacationId }}/notice",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_18",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Student Telegram",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1800
+    },
+    {
+      "_id": "req_082",
+      "_type": "request",
+      "parentId": "fld_18",
+      "name": "Telegram-уведомления ученика",
+      "description": "`GET /students/{id}/telegram`\n\nВозвращает чаты Telegram, подключённые к уведомлениям ученика, и включён ли бот на сервере.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/telegram",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_083",
+      "_type": "request",
+      "parentId": "fld_18",
+      "name": "Ссылка подключения Telegram",
+      "description": "`POST /students/{id}/telegram/invite`\n\nСоздаёт одноразовую ссылку t.me/<бот>?start=<токен> на 7 дней. Ученик или родитель открывает её и нажимает «Старт» — чат подключается к уведомлениям. В теле запроса — что получает чат: посещение и остаток, напоминания или всё вместе. Предыдущая неиспользованная ссылка с тем же набором перестаёт работать.\n\n**Поля тела:**\n\n- `notifyAttendance` (boolean) — Messages about held lessons and the lessons left.\n- `notifyReminders` (boolean) — Reminders about planned lessons, when they are turned on in the school settings.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/telegram/invite",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"notifyAttendance\": true,\n  \"notifyReminders\": false\n}"
+      }
+    },
+    {
+      "_id": "req_084",
+      "_type": "request",
+      "parentId": "fld_18",
+      "name": "Что получает чат Telegram",
+      "description": "`PATCH /students/{id}/telegram/{linkId}`\n\nВключает и выключает для чата сообщения о посещении и напоминания о занятиях. Хотя бы одно должно остаться; чтобы отключить всё, чат отключают.\n\n**Поля тела:**\n\n- `notifyAttendance` (boolean, обязательное) — Messages about held lessons and the lessons left.\n- `notifyReminders` (boolean, обязательное) — Reminders about planned lessons, when they are turned on in the school settings.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/telegram/{{ _.telegramLinkId }}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"notifyAttendance\": true,\n  \"notifyReminders\": false\n}"
+      }
+    },
+    {
+      "_id": "req_085",
+      "_type": "request",
+      "parentId": "fld_18",
+      "name": "Отключение чата Telegram",
+      "description": "`DELETE /students/{id}/telegram/{linkId}`\n\nОтключает чат от уведомлений ученика.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/students/{{ _.studentId }}/telegram/{{ _.telegramLinkId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_19",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Dashboard",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 1900
+    },
+    {
+      "_id": "req_086",
+      "_type": "request",
+      "parentId": "fld_19",
+      "name": "Сводка для главной",
+      "description": "`GET /dashboard/summary`\n\nВозвращает ключевые показатели школы за текущий месяц по часовому поясу школы: поступления и сравнение с теми же днями прошлого месяца, расходы и прибыль (только для ролей с доступом к расходам), учеников, занятия сегодня, загрузку преподавателей, учеников с остатком 0–1 занятие и то, что требует действий: занятия без отметки, занятия в долг, учеников без будущих занятий.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/dashboard/summary",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_20",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Me",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 2000
+    },
+    {
+      "_id": "req_087",
+      "_type": "request",
+      "parentId": "fld_20",
+      "name": "Моя карточка преподавателя",
+      "description": "`GET /me/teacher`\n\nКарточка преподавателя, привязанная к текущему пользователю: контакты, ставка, даты работы.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/me/teacher",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_088",
+      "_type": "request",
+      "parentId": "fld_20",
+      "name": "Мой заработок",
+      "description": "`GET /me/earnings`\n\nНачислено за период по проведённым занятиям, сколько из этого выплачено, остаток к выплате, долг за прошлые периоды и выплаты за период. Только свои занятия и выплаты.\n\n**Query-параметры:**\n\n- `from` (date, обязательное) — Lessons on or after this date (YYYY-MM-DD).\n- `to` (date, обязательное) — Lessons on or before this date (YYYY-MM-DD).",
+      "method": "GET",
+      "url": "{{ _.base_url }}/me/earnings",
+      "headers": [],
+      "parameters": [
+        {
+          "name": "from",
+          "value": "2026-11-01",
+          "description": "Lessons on or after this date (YYYY-MM-DD).",
+          "disabled": false
+        },
+        {
+          "name": "to",
+          "value": "2026-11-30",
+          "description": "Lessons on or before this date (YYYY-MM-DD).",
+          "disabled": false
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 8800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_21",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Profile",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 2100
+    },
+    {
+      "_id": "req_089",
+      "_type": "request",
+      "parentId": "fld_21",
+      "name": "Мой профиль",
+      "description": "`GET /profile`\n\nИмя, email и дата регистрации текущего пользователя.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/profile",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 8900,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_090",
+      "_type": "request",
+      "parentId": "fld_21",
+      "name": "Изменение профиля",
+      "description": "`PATCH /profile`\n\nМеняет имя. Email не меняется: он используется для входа.\n\n**Поля тела:**\n\n- `name` (string, обязательное) — New display name.",
+      "method": "PATCH",
+      "url": "{{ _.base_url }}/profile",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9000,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Имя Фамилия\"\n}"
+      }
+    },
+    {
+      "_id": "req_091",
+      "_type": "request",
+      "parentId": "fld_21",
+      "name": "Смена пароля",
+      "description": "`POST /profile/password`\n\nПроверяет текущий пароль и ставит новый. По умолчанию завершает сеансы на других устройствах; текущий сеанс остаётся.\n\n**Поля тела:**\n\n- `currentPassword` (string, обязательное) — Current password.\n- `newPassword` (string, обязательное) — New password, 8–128 characters.\n- `revokeOtherSessions` (boolean) — Sign out on all other devices. The current session stays active.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/profile/password",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"currentPassword\": \"{{ _.password }}\",\n  \"newPassword\": \"new-password-123\",\n  \"revokeOtherSessions\": true\n}"
+      }
+    },
+    {
+      "_id": "req_092",
+      "_type": "request",
+      "parentId": "fld_21",
+      "name": "Активные сеансы",
+      "description": "`GET /profile/sessions`\n\nУстройства, на которых выполнен вход: браузер, IP и время входа. Текущий сеанс первым.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/profile/sessions",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9200,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_093",
+      "_type": "request",
+      "parentId": "fld_21",
+      "name": "Завершение остальных сеансов",
+      "description": "`POST /profile/sessions/revoke-others`\n\nВыходит на всех устройствах, кроме текущего.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/profile/sessions/revoke-others",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9300,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "req_094",
+      "_type": "request",
+      "parentId": "fld_21",
+      "name": "Завершение сеанса",
+      "description": "`DELETE /profile/sessions/{id}`\n\nВыходит на выбранном устройстве. Текущий сеанс так не завершить: для этого есть выход.",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/profile/sessions/{{ _.sessionId }}",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9400,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_22",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Password reset",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 2200
+    },
+    {
+      "_id": "req_095",
+      "_type": "request",
+      "parentId": "fld_22",
+      "name": "Запрос ссылки для сброса пароля",
+      "description": "`POST /auth/password-reset/request`\n\nОтправляет на почту ссылку для сброса пароля, действующую 60 минут. Ответ одинаковый, есть ли учётная запись с этой почтой. На один адрес — не чаще раза в минуту и 5 раз в сутки.\n\n**Поля тела:**\n\n- `email` (string, обязательное)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/auth/password-reset/request",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9500,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"user@example.com\"\n}"
+      }
+    },
+    {
+      "_id": "req_096",
+      "_type": "request",
+      "parentId": "fld_22",
+      "name": "Новый пароль по ссылке из письма",
+      "description": "`POST /auth/password-reset/confirm`\n\nЗадаёт новый пароль и завершает все сессии пользователя. Ссылка одноразовая.\n\n**Поля тела:**\n\n- `token` (string, обязательное) — Token from the reset link.\n- `password` (string, обязательное) — New password, 8–128 characters.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/auth/password-reset/confirm",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9600,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"token\": \"{{ _.passwordResetToken }}\",\n  \"password\": \"new-password-123\"\n}"
+      }
+    },
+    {
+      "_id": "fld_23",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Health",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 2300
+    },
+    {
+      "_id": "req_097",
+      "_type": "request",
+      "parentId": "fld_23",
+      "name": "Проверка работоспособности",
+      "description": "`GET /health`\n\nОтвечает 200, если приложение запущено и база данных доступна.",
+      "method": "GET",
+      "url": "{{ _.base_url }}/health",
+      "headers": [],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9700,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {}
+    },
+    {
+      "_id": "fld_24",
+      "_type": "request_group",
+      "parentId": "wrk_edudash",
+      "name": "Telegram webhook",
+      "description": "",
+      "environment": {},
+      "metaSortKey": 2400
+    },
+    {
+      "_id": "req_098",
+      "_type": "request",
+      "parentId": "fld_24",
+      "name": "Обновление от Telegram",
+      "description": "`POST /telegram/webhook`\n\nСкрыта из Swagger. Без верного секрета (TELEGRAM_WEBHOOK_SECRET) отвечает 403.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/telegram/webhook",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "X-Telegram-Bot-Api-Secret-Token",
+          "value": "{{ _.telegramWebhookSecret }}"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 9800,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"update_id\": 1\n}"
+      }
+    },
+    {
+      "_id": "env_edudash",
+      "_type": "environment",
+      "parentId": "wrk_edudash",
+      "name": "Base Environment",
+      "data": {
+        "base_url": "http://localhost:4000",
+        "email": "",
+        "password": "",
+        "expenseId": "",
+        "invitationId": "",
+        "lessonId": "",
+        "levelId": "",
+        "memberId": "",
+        "month": "2026-10",
+        "organizationId": "",
+        "passwordResetToken": "",
+        "paymentId": "",
+        "rateId": "",
+        "refundId": "",
+        "scheduleRuleId": "",
+        "sessionId": "",
+        "studentId": "",
+        "teacherId": "",
+        "telegramLinkId": "",
+        "telegramWebhookSecret": "",
+        "vacationId": ""
+      },
+      "dataPropertyOrder": {
+        "&": [
+          "base_url",
+          "email",
+          "password",
+          "expenseId",
+          "invitationId",
+          "lessonId",
+          "levelId",
+          "memberId",
+          "month",
+          "organizationId",
+          "passwordResetToken",
+          "paymentId",
+          "rateId",
+          "refundId",
+          "scheduleRuleId",
+          "sessionId",
+          "studentId",
+          "teacherId",
+          "telegramLinkId",
+          "telegramWebhookSecret",
+          "vacationId"
+        ]
+      },
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 1
+    }
+  ]
+}

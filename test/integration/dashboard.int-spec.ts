@@ -229,6 +229,37 @@ describe('Что требует действий на дашборде (реал
     expect(await unmarked()).toEqual({ count: 0, oldestStartsAt: null });
   });
 
+  it('в расписании дня видно, пришёл ли ученик', async () => {
+    const { session, student, teacher } = await createSchoolWithStudent(prisma);
+    const ids = { studentId: student.id, teacherId: teacher.id };
+
+    vi.setSystemTime(new Date(moscow('2026-12-15', '13:30')));
+    await lessons.createLesson(session, {
+      ...ids,
+      startsAt: moscow('2026-12-15', '10:00'),
+      durationMin: 60,
+      attendance: 'MISSED',
+    });
+    await lessons.createLesson(session, {
+      ...ids,
+      startsAt: moscow('2026-12-15', '12:00'),
+      durationMin: 60,
+    });
+    await lessons.scheduleLesson(session, {
+      ...ids,
+      startsAt: moscow('2026-12-15', '16:00'),
+      durationMin: 60,
+    });
+
+    const { todayLessons } = await dashboard.getSummary(session);
+
+    expect(todayLessons.map((lesson) => lesson.attendance)).toEqual([
+      'MISSED',
+      'ATTENDED',
+      null,
+    ]);
+  });
+
   it('долги считаются по ученикам и занятиям, чужая школа не видна', async () => {
     const school = await createSchoolWithStudent(prisma);
     const other = await createSchoolWithStudent(prisma);

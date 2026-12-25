@@ -428,7 +428,10 @@ export class DashboardService {
         topic: true,
         teacher: { select: { id: true, fullName: true } },
         participants: {
-          select: { student: { select: studentRefSelect } },
+          select: {
+            attendance: true,
+            student: { select: studentRefSelect },
+          },
           take: 1,
         },
       },
@@ -441,10 +444,18 @@ export class DashboardService {
         (lesson.endsAt.getTime() - lesson.startsAt.getTime()) / MINUTE_MS,
       ),
       status: lesson.status,
+      attendance: this.toAttendance(lesson.participants[0]?.attendance),
       topic: lesson.topic,
       teacher: lesson.teacher,
       student: lesson.participants[0]?.student ?? null,
     }));
+  }
+
+  private toAttendance(attendance: AttendanceStatus | undefined) {
+    return attendance === AttendanceStatus.ATTENDED ||
+      attendance === AttendanceStatus.MISSED
+      ? attendance
+      : null;
   }
 
   private async getTeacherWorkload(
